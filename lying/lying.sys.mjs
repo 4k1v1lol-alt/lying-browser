@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setInterval: "resource://gre/modules/Timer.sys.mjs",
 });
 const UPDATES = "https://raw.githubusercontent.com/4k1v1lol-alt/lying-browser/main/updates/";
+const LATEST = "https://api.github.com/repos/4k1v1lol-alt/lying-browser/contents/updates/latest.json?ref=main";
 const ENGINE = "https://product-details.mozilla.org/1.0/firefox_versions.json", DAY = 86400000;
 const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org", APP_ID = "Lying.Browser";
 
@@ -227,12 +228,21 @@ export const Lying = {
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r;
   },
+  // The plain file link can be 5 minutes behind after a release; GitHub's API is about 1.
+  async latest() {
+    try {
+      const r = await fetch(Services.prefs.getStringPref("lying.latestUrl", LATEST), { headers: { accept: "application/vnd.github.raw+json" }, cache: "no-store", credentials: "omit" });
+      const u = r.ok && (await r.json());
+      if (u?.version) return u;
+    } catch (e) { console.warn("Lying update check", e); }
+    return (await this.get("latest.json")).json();
+  },
   async checkUpdate() {
     if (this.updating) return;
     this.say("Checking...");
     try {
       this.version ||= (await (await fetch("chrome://lying/content/version.txt")).text()).trim();
-      const u = await (await this.get("latest.json")).json();
+      const u = await this.latest();
       if (!/^\d+(\.\d+){1,3}$/.test(u.version) || !/^[0-9a-f]{64}$/.test(u.sha256)) throw new Error("bad update info");
       this.update = Services.vc.compare(u.version, this.version) > 0 ? { version: u.version, sha256: u.sha256, notes: String(u.notes || "").slice(0, 500) } : null;
       this.say(this.update ? "" : "You have the newest version.");
