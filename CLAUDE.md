@@ -13,3 +13,4 @@
 - In `home.js`, load `lying.sys.mjs` with `ChromeUtils.importESModule`; a normal `import` gets a separate copy.
 - The moving background is one `<video>` behind the whole browser window (`backdrop()` in `lying.sys.mjs`). The home page is see-through; the video pauses whenever another page is showing.
 - Opening `Lying.exe` from an extracted update zip installs it into the Lying folder it finds nearby (`launcher/install.go`).
+- Test `Lying.exe` itself with Wine (`apt-get update && apt-get install wine64 wine xdotool`) before releasing launcher changes. Run it with `env -i` (this container's environment crashes Wine) and a stand-in `firefox.exe` that holds `data\parent.lock`.

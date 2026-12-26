@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -41,7 +42,7 @@ func inUse(profile string) bool {
 
 // busy shows a message while work goes on, and returns a function that closes it.
 func busy(msg string) func() {
-	const title = "Lying - copying"
+	const title = "Lying - please wait"
 	go titled(title, msg, 0x40)
 	return func() {
 		t, _ := syscall.UTF16PtrFromString(title)
@@ -62,4 +63,47 @@ func lockFile(path string) (func(), bool) {
 		return nil, false
 	}
 	return func() { syscall.CloseHandle(h) }, true
+}
+
+// running lists the folders of every firefox.exe that is open, one level up from the exe.
+func running() (dirs []string) {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer syscall.CloseHandle(snap)
+	name := syscall.NewLazyDLL("kernel32.dll").NewProc("QueryFullProcessImageNameW")
+	var e syscall.ProcessEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
+		if !strings.EqualFold(syscall.UTF16ToString(e.ExeFile[:]), foxExe) {
+			continue
+		}
+		h, err := syscall.OpenProcess(0x1000, false, e.ProcessID) // may ask for its path, nothing else
+		if err != nil {
+			continue
+		}
+		buf := make([]uint16, 4096)
+		n := uint32(len(buf))
+		if ok, _, _ := name.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); ok != 0 {
+			dirs = append(dirs, filepath.Dir(filepath.Dir(syscall.UTF16ToString(buf[:n]))))
+		}
+		syscall.CloseHandle(h)
+	}
+	return
+}
+
+func drives() (d []string) {
+	k := syscall.NewLazyDLL("kernel32.dll")
+	mask, _, _ := k.NewProc("GetLogicalDrives").Call()
+	for i := 0; i < 26; i++ {
+		root := string(rune('A'+i)) + `:\`
+		if mask>>i&1 == 1 {
+			p, _ := syscall.UTF16PtrFromString(root)
+			if kind, _, _ := k.NewProc("GetDriveTypeW").Call(uintptr(unsafe.Pointer(p))); kind == 2 || kind == 3 { // on this computer, not network or CD
+				d = append(d, root)
+			}
+		}
+	}
+	return
 }

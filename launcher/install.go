@@ -5,16 +5,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 // installFrom handles Lying.exe being opened from an extracted update, which has no browser in it:
 // find the real Lying folder and put the update there.
 func installFrom(pkg string) {
-	home, _ := os.UserHomeDir()
-	target := findInstall(filepath.Dir(pkg), filepath.Dir(filepath.Dir(pkg)), filepath.Join(home, "Desktop"), filepath.Join(home, "Downloads"), filepath.Join(home, "Documents"), filepath.Join(home, "OneDrive", "Desktop"), filepath.Join(home, "OneDrive", "Documents"))
+	target := locate(pkg)
 	if target == "" {
-		fail("This is an update, and I couldn't find the Lying folder it belongs in.\n\nDrag Lying.exe and the firefox folder into your Lying folder (the one with \"data\" in it) and choose Replace.")
+		return
 	}
 	if !yesNo("Update the Lying in this folder?\n\n" + target + "\n\nYour bookmarks, passwords and look stay as they are.") {
 		return
@@ -57,37 +57,84 @@ func installInto(pkg, target string) error {
 	return swapIn(filepath.Join(work, "new"), filepath.Join(work, "old"), target)
 }
 
-// findInstall looks a few folders deep and returns the Lying that was used last.
-func findInstall(roots ...string) (best string) {
+// locate finds the Lying folder: running right now, then in the usual places, then on every drive.
+// If that all fails, the person opens Lying and we see where it runs from.
+func locate(pkg string) string {
+	if t := newest(running()); t != "" {
+		return t
+	}
+	home, _ := os.UserHomeDir()
+	near := []string{filepath.Dir(pkg), filepath.Dir(filepath.Dir(pkg))}
+	for _, d := range []string{"Desktop", "Downloads", "Documents", "OneDrive"} {
+		near = append(near, filepath.Join(home, d))
+	}
+	if t := findInstall(4, 10*time.Second, near...); t != "" {
+		return t
+	}
+	stop := busy("Looking for your Lying folder. This takes up to 30 seconds.")
+	t := findInstall(6, 30*time.Second, drives()...)
+	stop()
+	for t == "" {
+		if !retry("This is an update, and I couldn't find your Lying folder.\n\nOpen Lying the way you normally do, leave it open, then click Retry.") {
+			return ""
+		}
+		t = newest(running())
+	}
+	return t
+}
+
+// isLying is true for a folder with our browser in it, and false for a normal Firefox or an update.
+func isLying(dir string) bool {
+	_, a := os.Stat(filepath.Join(dir, "firefox", foxExe))
+	_, b := os.Stat(filepath.Join(dir, "firefox", "lying"))
+	return a == nil && b == nil
+}
+
+// newest picks the Lying folder that was used last.
+func newest(dirs []string) (best string) {
 	var when time.Time
+	for _, d := range dirs {
+		if !isLying(d) {
+			continue
+		}
+		for _, f := range []string{"data/prefs.js", "data", "."} {
+			if st, err := os.Stat(filepath.Join(d, f)); err == nil {
+				if best == "" || st.ModTime().After(when) {
+					best, when = d, st.ModTime()
+				}
+				break
+			}
+		}
+	}
+	return
+}
+
+func findInstall(deep int, limit time.Duration, roots ...string) string {
+	end := time.Now().Add(limit)
+	var found []string
 	for _, root := range roots {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if time.Now().After(end) {
+				return filepath.SkipAll
+			}
 			if err != nil || !d.IsDir() {
 				return nil
 			}
-			if _, err := os.Stat(filepath.Join(p, "firefox", foxExe)); err == nil {
-				if _, err := os.Stat(filepath.Join(p, "Lying.exe")); err == nil {
-					if st, err := os.Stat(filepath.Join(p, "data")); err == nil && st.ModTime().After(when) {
-						best, when = p, st.ModTime()
-					}
+			switch strings.ToLower(d.Name()) {
+			case "windows", "programdata", "appdata", "$recycle.bin", "system volume information", "node_modules", ".git":
+				if p != root {
+					return filepath.SkipDir
 				}
+			}
+			if isLying(p) {
+				found = append(found, p)
 				return filepath.SkipDir
 			}
-			if rel, _ := filepath.Rel(root, p); depth(rel) >= 3 {
+			if rel, _ := filepath.Rel(root, p); rel != "." && strings.Count(rel, string(filepath.Separator))+1 >= deep {
 				return filepath.SkipDir
 			}
 			return nil
 		})
 	}
-	return
-}
-
-func depth(rel string) int {
-	n := 1
-	for _, c := range rel {
-		if c == filepath.Separator {
-			n++
-		}
-	}
-	return n
+	return newest(found)
 }

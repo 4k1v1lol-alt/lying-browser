@@ -35,3 +35,5 @@ func lockFile(path string) (func(), bool) {
 	}
 	return func() { f.Close() }, true
 }
+func running() []string { return nil }
+func drives() []string  { return nil }

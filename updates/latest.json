@@ -1,5 +1,5 @@
 {
-  "version": "2.4",
-  "sha256": "c29a3e839d288fb2ecb558eb12a21536152cbd3a30a39640927989919bfc18df",
-  "notes": "Moving background, and updates install themselves when you open them."
+  "version": "2.5",
+  "sha256": "f0e3b37b769d75cf0f902b55cda8eb13eb49fae645af5c3d00a793ceed33ba90",
+  "notes": "Updates can find Lying anywhere on your computer."
 }

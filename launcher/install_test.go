@@ -26,7 +26,7 @@ func TestInstallFromPackage(t *testing.T) {
 	}
 	past := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(older, "data"), past, past)
-	if got := findInstall(top); got != real {
+	if got := findInstall(4, time.Minute, top); got != real {
 		t.Fatal("found", got)
 	}
 	if err := installInto(pkg, real); err != nil {
