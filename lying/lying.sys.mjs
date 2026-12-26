@@ -508,6 +508,7 @@ export const Lying = {
           lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
         } catch (e) { console.error("Lying button", e); }
       } else if (topic === "sessionstore-windows-restored") {
+        if (lazy.CustomizableUI.getPlacementOfWidget("import-button")) lazy.CustomizableUI.removeWidgetFromArea("import-button");
         if (!Services.prefs.getBoolPref("lying.setUp", false)) { // once, so you can still add it back
           lazy.CustomizableUI.removeWidgetFromArea("firefox-view-button");
           Services.prefs.setBoolPref("lying.setUp", true);

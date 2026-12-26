@@ -1,5 +1,5 @@
 {
-  "version": "3.7",
-  "sha256": "90ff475dde719ea7d8467ce6f2cca982de18ad004717ac71a0bd5bbe9ddf9e1a",
-  "notes": "The bring-over list now shows real counts and hides empty saves."
+  "version": "3.8",
+  "sha256": "e48d184c8f5f258421e0509198beb6f1323fc86cd0d9cb117ea5e14bbaff832f",
+  "notes": "Removed the Import bookmarks button."
 }
