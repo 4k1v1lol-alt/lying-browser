@@ -18,6 +18,7 @@ jobs:
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/power-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/speed-test.js /tmp/lying-${{ matrix.firefox }}
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/memory-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/roblox-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/import-test.js /tmp/ff-${{ matrix.firefox }} /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/update-test.js /tmp/ff-${{ matrix.firefox }}

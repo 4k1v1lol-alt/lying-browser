@@ -70,7 +70,8 @@ export const Lying = {
   },
   videoUrl() {
     const l = this.look;
-    if (l.wall === "blossom" && l.motion) return "chrome://lying/content/blossom.webm";
+    if (this.still) return ""; // the memory guard stopped it until Lying is opened again
+    if (l.wall === "blossom" && l.motion) { const f = Services.dirsvc.get("GreD", Ci.nsIFile); f.append("lying"); f.append("blossom.webm"); return PathUtils.toFileURI(f.path); }
     if (l.wall === "file" && VIDEO.test(l.wallFile)) return PathUtils.toFileURI(PathUtils.join(PathUtils.profileDir, l.wallFile));
     return "";
   },
@@ -136,23 +137,25 @@ export const Lying = {
   backdrop(win) {
     const url = this.themed() ? this.videoUrl() : "", doc = win.document;
     let back = doc.getElementById("lying-back");
-    if (!url) return void back?.remove();
-    if (!back) {
+    if (this.resting) return;
+    if (!url) return void (back && this.retire(back));
+    if (back?.dataset.url !== url) {
+      if (back) this.retire(back);
       back = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
       back.id = "lying-back";
+      back.dataset.url = url;
+      // Its own process: whatever video playback leaves behind goes away with it, and it can't hold up the browser.
+      const b = doc.createXULElement("browser"), page = Services.dirsvc.get("GreD", Ci.nsIFile);
+      for (const s of ["lying", "backdrop.html"]) page.append(s);
+      for (const [k, v] of Object.entries({ type: "content", remote: "true", remoteType: "file", maychangeremoteness: "false", disableglobalhistory: "true", disablecontextmenu: "true", tabindex: "-1", "aria-hidden": "true", messagemanagergroup: "lying-back", transparent: "true" })) b.setAttribute(k, v);
+      back.append(b);
       doc.body.prepend(back);
+      b.fixupAndLoadURIString(PathUtils.toFileURI(page.path) + "#" + encodeURIComponent(url), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
       if (!win._lyPlay) {
         win._lyPlay = () => this.play(win);
         win.gBrowser?.tabContainer.addEventListener("TabSelect", win._lyPlay);
         for (const e of ["activate", "deactivate", "sizemodechange", "occlusionstatechange", "MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited"]) win.addEventListener(e, win._lyPlay);
       }
-    }
-    if (back.dataset.url !== url) {
-      const v = doc.createElementNS("http://www.w3.org/1999/xhtml", "video");
-      Object.assign(v, { muted: true, loop: true, preload: "auto", disableRemotePlayback: true, src: url });
-      v.addEventListener("loadeddata", () => v.setAttribute("ready", ""), { once: true });
-      back.replaceChildren(v);
-      back.dataset.url = url;
     }
     this.play(win);
   },
@@ -183,13 +186,14 @@ export const Lying = {
     look();
   },
   play(win) {
-    const v = win.document.querySelector("#lying-back > video");
-    if (!v) return;
+    const b = win.document.querySelector("#lying-back > browser");
+    if (!b) return;
     const l = this.look, saving = l.savePower && (this.onBattery || Services.focus.activeWindow === null); // on battery, or in another app
     const home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
     const hidden = win.windowState === win.STATE_MINIMIZED || win.isFullyOccluded || win.document.documentElement.hasAttribute("inDOMFullscreen"); // a full-screen video covers it
-    if (l.motion && (home || l.everywhere || this.onRoblox(win.gBrowser?.selectedBrowser)) && !hidden && !saving) v.play().catch(() => {});
-    else v.pause();
+    const on = l.motion && (home || l.everywhere || this.onRoblox(win.gBrowser?.selectedBrowser)) && !hidden && !saving;
+    b.docShellIsActive = on;
+    b.toggleAttribute("moving", on);
   },
 
   *windows() { for (const w of Services.wm.getEnumerator("navigator:browser")) if (w.gBrowser && !w.closed) yield w; },
@@ -206,8 +210,7 @@ export const Lying = {
   },
 
   // ---- memory: tabs you haven't looked at for a while are put to sleep ----
-  sleepTabs(now = Date.now()) {
-    const mins = Services.prefs.getIntPref("lying.sleepMinutes", 30);
+  sleepTabs(now = Date.now(), mins = Services.prefs.getIntPref("lying.sleepMinutes", 30)) {
     let n = 0;
     if (!mins) return n;
     for (const win of this.windows()) {
@@ -329,6 +332,67 @@ export const Lying = {
       this.lastDoc = { waiting: ms(t.asyncOpenTime, t.domainLookupStartTime || t.connectStartTime || t.requestStartTime), lookup: ms(t.domainLookupStartTime, t.domainLookupEndTime), connect: ms(t.connectStartTime, t.connectEndTime), answer: ms(t.requestStartTime, t.responseStartTime) };
     } catch {}
   },
+  // ---- memory guard: every 30 s, look at what each part uses and step in before it gets out of hand ----
+  resting: false, restarts: [], memory: { total: 0, parts: [], peak: null }, still: false, warned: new Map(),
+  limit() { // MB: a third of the PC's memory, between 2.5 and 6 GB
+    return Services.prefs.getIntPref("lying.memoryLimit", 0) || Math.max(2500, Math.min(6000, Services.sysinfo.getProperty("memsize") / 1048576 / 3));
+  },
+  async measure() {
+    const info = await ChromeUtils.requestProcInfo(), ram = Services.sysinfo.getProperty("memsize"), mb = b => (b > 0 && b < ram * 2 ? Math.round(b / 1048576) : 0), KIND = { gpu: "graphics", rdd: "video", extension: "add-ons", socket: "network", file: "moving background", utility: "sound and helpers" };
+    const site = c => { for (const w of c.windows ?? []) { try { if (w.isProcessRoot && /^https?/.test(w.documentURI?.scheme)) return w.documentURI.host; } catch {} } return ""; };
+    const parts = [{ name: "Lying itself", kind: "browser", mb: mb(info.memory) }, ...info.children.map(c => ({ name: KIND[c.type] ?? (site(c) || (/^web/i.test(c.type) ? "a page" : c.type)), kind: c.type, mb: mb(c.memory) }))].sort((a, b) => b.mb - a.mb);
+    const total = parts.reduce((n, p) => n + p.mb, 0);
+    this.memory = { total, parts, peak: this.memory.peak?.total > total ? this.memory.peak : { total, at: Date.now(), parts: parts.slice(0, 6) } };
+    return this.memory;
+  },
+  async guardMemory() {
+    const { total, parts } = await this.measure(), limit = this.limit(), size = k => parts.find(p => p.kind === k)?.mb ?? 0;
+    const did = [], note = () => { if (did.length) Services.prefs.setStringPref("lying.memoryLog", JSON.stringify([...this.memoryLog(), { at: Date.now(), total, top: parts.slice(0, 4).map(p => `${p.name} ${p.mb}`), did }].slice(-6))); return did.join(", "); };
+    if (!this.still && size("file") > Services.prefs.getIntPref("lying.backgroundLimit", 700)) {
+      // If starting over doesn't help, stop trying: a still picture beats a pile of stuck processes
+      if (this.restarts.push(Date.now()) > 3) { this.still = true; for (const w of this.windows()) this.applyWindow(w); did.push("stopped the moving background, it kept growing"); }
+      else { await this.freshVideo(); did.push(`restarted the moving background (${size("file")} MB)`); }
+    }
+    if (total < limit) return note();
+    // tabs you aren't looking at, oldest first, whatever the sleep setting says
+    const n = this.sleepTabs(Date.now(), 1);
+    if (n) did.push(`put ${n} tabs to sleep`);
+    // the moving background lives in these two
+    if (!this.still && (size("browser") > limit * 0.4 || size("gpu") > limit * 0.3)) {
+      this.still = true;
+      for (const w of this.windows()) this.applyWindow(w);
+      did.push("stopped the moving background");
+    }
+    const big = parts.find(p => /^web/i.test(p.kind) && p.mb > limit * 0.5);
+    if (big && Date.now() - (this.warned.get(big.name) ?? 0) > 1800000) { this.warned.set(big.name, Date.now()); this.tellBig(big); did.push(`pointed out ${big.name}`); }
+    return note();
+  },
+  memoryLog() { try { return JSON.parse(Services.prefs.getStringPref("lying.memoryLog", "[]")); } catch { return []; } },
+  tellBig(p) {
+    const win = Services.wm.getMostRecentWindow("navigator:browser"), box = win?.gNotificationBox, tab = win?.gBrowser.tabs.find(t => { try { return t.linkedBrowser.currentURI.host === p.name; } catch { return false; } });
+    if (!box || !tab) return;
+    box.appendNotification("lying-memory", { label: `${p.name} is using ${(p.mb / 1024).toFixed(1)} GB of memory. Reloading it usually frees that.`, priority: box.PRIORITY_WARNING_MEDIUM }, [{ label: "Reload it", callback: () => { if (tab.linkedBrowser) win.gBrowser.reloadTab(tab); } }]);
+  },
+  // Lets the video stop by itself before its process goes, or Windows can leave it hanging around
+  async retire(back) {
+    back.removeAttribute("id");
+    back.style.display = "none";
+    const b = back.querySelector("browser"), wait = ms => new Promise(r => lazy.setTimeout(r, ms));
+    try {
+      b.docShellIsActive = false;
+      await wait(400);
+      b.fixupAndLoadURIString("about:blank", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+      await wait(1500);
+    } catch {} // the window is already gone
+    back.remove();
+  },
+  // Start the background over in a new process, which gives back everything the old one held
+  async freshVideo() {
+    const old = [...this.windows()].map(w => w.document.getElementById("lying-back")).filter(Boolean);
+    this.resting = true; // no new one until every old one is gone, or they'd share a process
+    try { await Promise.all(old.map(b => this.retire(b))); } finally { this.resting = false; }
+    for (const w of this.windows()) this.applyWindow(w);
+  },
   // Notices when the whole browser stood still, for the speed report. Kept across restarts.
   freezes() { try { return JSON.parse(Services.prefs.getStringPref("lying.freezes", "[]")); } catch { return []; } },
   watchFreezes() {
@@ -338,12 +402,13 @@ export const Lying = {
       last = now;
       if (stood < 1500 || stood > 600000) return; // much longer means the PC was asleep
       const w = Services.wm.getMostRecentWindow("navigator:browser");
-      Services.prefs.setStringPref("lying.freezes", JSON.stringify([...this.freezes(), { at: now, ms: stood, tabs: w?.gBrowser?.tabs.length ?? 0, video: !!w?.document.querySelector("#lying-back > video:not([paused])") && !w.document.querySelector("#lying-back > video").paused }].slice(-10)));
+      Services.prefs.setStringPref("lying.freezes", JSON.stringify([...this.freezes(), { at: now, ms: stood, tabs: w?.gBrowser?.tabs.length ?? 0, video: !!w?.document.querySelector("#lying-back > browser[moving]") }].slice(-10)));
     }, 1000);
   },
   speedReport() {
     const f = this.times.map((t, i) => `${i + 1}. waiting ${t.waiting ?? "?"}, lookup ${t.lookup ?? "?"}, connect ${t.connect ?? "?"}, answer ${t.answer ?? "?"}, finished ${t.finished} ms`);
-    return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."]), ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
+    return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."]), `Memory now ${this.memory.total} MB, limit ${Math.round(this.limit())}: ${this.memory.parts.slice(0, 7).map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`,
+      ...(this.memory.peak ? [`Most so far ${this.memory.peak.total} MB: ${this.memory.peak.parts.map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`] : []), ...this.memoryLog().map(m => `${new Date(m.at).toLocaleString()}: ${m.total} MB, ${m.did.map(d => d.replace(/^pointed out .*/, "pointed out a big site")).join(", ")}`), `Add-ons: ${this.addons || "?"}`, ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
   },
   // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
   blendIn(on) {
@@ -521,6 +586,8 @@ export const Lying = {
         this.apply();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
         this.watchFreezes();
+        lazy.setInterval(() => this.guardMemory().catch(e => console.error("Lying memory", e)), 30000);
+        lazy.setTimeout(async () => { await this.measure().catch(() => {}); this.addons = (await lazy.AddonManager.getAddonsByTypes(["extension"])).filter(a => a.isActive && !a.isBuiltin && !a.isSystem).map(a => a.name).join(", ") || "none"; }, 9000);
         this.installRoblox().catch(e => console.error("Lying Roblox", e));
         try { this.registerBrowser(); } catch (e) { console.error("Lying default", e); }
         this.removeOldLauncher();

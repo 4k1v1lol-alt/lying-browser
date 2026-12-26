@@ -9,7 +9,7 @@
   - `node test/update-test.js <plain firefox>` for the updater
 - The base is regular Firefox, not ESR: an older base can't read site data imported from the owner's Firefox.
 - In `home.js`, load `lying.sys.mjs` with `ChromeUtils.importESModule`; a normal `import` gets a separate copy.
-- The moving background is one `<video>` behind the whole browser window (`backdrop()` in `lying.sys.mjs`). The home page is see-through; the video keeps playing on websites unless `everywhere` is off, and pauses when minimized, covered or behind a full-screen video.
+- The moving background is `backdrop.html` in a `<browser remoteType="file">` behind the whole window (`backdrop()` in `lying.sys.mjs`), so it has its own process that the memory guard can throw away. Don't play video in the browser window itself: on Windows its memory was never given back. An animated WebP was tried and used a full processor core. It pauses through `docShellIsActive` when minimized, covered, saving power or behind a full-screen video.
 - The real Windows build also runs in Wine with the `MOZ_DISABLE_*_SANDBOX=1` variables set and `gfx.webrender.software` on, which is enough to check windows and icons.
 - `brandWindow()` must stay synchronous and run before a window is shown, or Firefox's icon flashes.
 - `test/setup.sh release|beta` prepares both test folders in /tmp. `.github/workflows/test.yml` runs the tests on current and upcoming Firefox on every push and twice a week. If beta fails, fix the design before that version reaches the owner.

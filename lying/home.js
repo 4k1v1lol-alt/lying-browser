@@ -84,7 +84,9 @@ function drawer() {
   const l = Lying.look, d = $("drawer"), y = d.scrollTop, side = P.getBoolPref("sidebar.verticalTabs", false);
   const list = el("div", {}, ...l.links.map(linkRow));
   const paste = el("textarea", { placeholder: "Paste a look here", ariaLabel: "Paste a look", hidden: true, oninput: e => { try { const o = JSON.parse(e.target.value); delete o.css; Lying.set(o); drawer(); } catch {} } });
-  const speed = btn("Copy speed report", () => { navigator.clipboard.writeText(Lying.speedReport()); speed.textContent = "Copied"; });
+  const speed = btn("Copy speed report", async () => { await Lying.measure(); navigator.clipboard.writeText(Lying.speedReport()); speed.textContent = "Copied"; });
+  const memory = el("p", { className: "foot", textContent: "Checking memory..." });
+  Lying.measure().then(m => { const gb = n => (n >= 1000 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`); memory.textContent = `Memory: ${gb(m.total)}. Biggest: ${m.parts.slice(0, 4).map(p => `${p.name} ${gb(p.mb)}`).join(", ")}.${Lying.still ? " The moving background is paused to save memory until you reopen Lying." : ""}`; });
   const copy = btn("Copy my look", () => { const { wallFile, css, ...o } = l; navigator.clipboard.writeText(JSON.stringify(o)); copy.textContent = "Copied"; });
   d.replaceChildren(
     el("header", {}, el("h2", { textContent: "Customize" }), btn("Done", closeDrawer)),
@@ -121,6 +123,7 @@ function drawer() {
     pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 30), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
     el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault())]), btn("Bring over my data", () => { closeDrawer(); bring(); }), btn("All settings", () => chrome.openPreferences())),
     el("div", { className: "r" }, el("span", {}, el("small", { id: "dns-status" })), speed),
+    memory,
     el("h3", { textContent: "Updates" }),
     el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
     el("p", { className: "foot", id: "update-status", role: "status" }),

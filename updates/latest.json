@@ -1,5 +1,5 @@
 {
-  "version": "4.0",
-  "sha256": "69fcd26a2c0897170b63cc0cae6f12c91369681a57edf2d579a30828fcc68ffc",
-  "notes": "Fixes Lying freezing, and records freezes in the speed report."
+  "version": "4.1",
+  "sha256": "2f8956a7481c48de6c52c7e87fb0a3a29000546aee13cd175c8c4402a5e82aa4",
+  "notes": "Much less memory: the moving background has its own process, and Lying steps in when memory gets high."
 }

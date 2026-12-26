@@ -16,8 +16,7 @@
   :root[lying] body { isolation: isolate; }
   .browserContainer:has(> .browserStack > browser[transparent]) { background: none !important; }
   #lying-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-  #lying-back > video { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; }
-  #lying-back > video[ready] { opacity: 1; }
+  #lying-back > browser { width: 100%; height: 100%; pointer-events: none; -moz-user-focus: none; }
   #lying-back::after { content: ""; position: absolute; inset: 0; background: var(--ly-dim); }
   :root[lying] :is(#navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar, #sidebar-main, #sidebar-container, sidebar-main) { background: none !important; border: 0 !important; box-shadow: none !important; }
   :root[lying] #navigator-toolbox { background: linear-gradient(var(--ly-glass) 45%, transparent) !important; }
