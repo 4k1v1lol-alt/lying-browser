@@ -26,6 +26,7 @@ function drawUpdate() {
   $("engine").hidden = !e.behind;
   $("engine").title = `Firefox ${e.latest} is out and Lying is still on ${e.mine}`;
   if ($("engine-status")) $("engine-status").textContent = `Built on Firefox ${e.mine}` + (!e.latest ? "" : e.latest === e.mine || !e.behind && Services.vc.compare(e.latest, e.mine) <= 0 ? ", which is up to date." : `. ${e.latest} is out and should install by itself.`);
+  if ($("dns-status")) $("dns-status").textContent = Lying.dns.name ? `Website lookups: ${Lying.dns.name}, encrypted, ${Lying.dns.ms} ms` : "Website lookups: this PC's own";
   const s = $("update-status");
   if (s) s.textContent = Lying.updateState || (u ? `Version ${u.version} is ready. ${u.notes}` : "");
   if ($("update-button")) $("update-button").textContent = u ? "Update now" : "Check for updates";
@@ -83,6 +84,7 @@ function drawer() {
   const l = Lying.look, d = $("drawer"), y = d.scrollTop, side = P.getBoolPref("sidebar.verticalTabs", false);
   const list = el("div", {}, ...l.links.map(linkRow));
   const paste = el("textarea", { placeholder: "Paste a look here", ariaLabel: "Paste a look", hidden: true, oninput: e => { try { const o = JSON.parse(e.target.value); delete o.css; Lying.set(o); drawer(); } catch {} } });
+  const speed = btn("Copy speed report", () => { navigator.clipboard.writeText(Lying.speedReport()); speed.textContent = "Copied"; });
   const copy = btn("Copy my look", () => { const { wallFile, css, ...o } = l; navigator.clipboard.writeText(JSON.stringify(o)); copy.textContent = "Copied"; });
   d.replaceChildren(
     el("header", {}, el("h2", { textContent: "Customize" }), btn("Done", closeDrawer)),
@@ -113,8 +115,9 @@ function drawer() {
     check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
     check("Harder to recognize", P.getBoolPref("privacy.resistFingerprinting", false), v => Lying.blendIn(v), "Sites can't tell your PC apart as easily. Can break some sites, games and maps"),
-    pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 5), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
+    pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 30), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
     el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault(window))]), btn("Bring over my Firefox data", () => Lying.importFirefox(window)), btn("All settings", () => chrome.openPreferences())),
+    el("div", { className: "r" }, el("span", {}, el("small", { id: "dns-status" })), speed),
     el("h3", { textContent: "Updates" }),
     el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
     el("p", { className: "foot", id: "update-status", role: "status" }),

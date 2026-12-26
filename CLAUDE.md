@@ -19,4 +19,5 @@
 - Default browser: `Lying.exe` registers itself under HKCU at every start (`launcher/default_windows.go`) and Windows opens links with `Lying.exe --open "<link>"`. Links come from any program, so keep `openArgs()` strict. Windows only lets the person pick the default, so `--default` opens its settings page; don't try to get around that.
 - `test/setup.sh release|beta` prepares both test folders in /tmp. `.github/workflows/test.yml` runs the tests on current and upcoming Firefox on every push and twice a week. If beta fails, fix the design before that version reaches the owner.
 - Measured and not worth adding: turning off newtab, screenshots, thumbnails or shrinking caches saves no idle memory. The cleanup 20 s after startup saves about 50 MB.
+- Speed: don't turn off Firefox's early connecting, lookups or process preparation again to save memory. `pickDns()` picks the fastest encrypted lookup service on the owner's PC, and Customize has "Copy speed report" for finding slow spots.
 - Update signing was considered and left out on purpose (single user); the owner's GitHub account is what protects updates.

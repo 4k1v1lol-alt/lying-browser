@@ -18,7 +18,7 @@ exports.launch = async (dir, { profile, prefs = {}, env = {} } = {}) => {
   const cmd = (name, a = {}) => new Promise((ok, no) => { wait.set(++id, [ok, no]); const t = JSON.stringify([0, id, name, a]); s.write(Buffer.byteLength(t) + ':' + t); });
   await cmd('WebDriver:NewSession', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
   await cmd('Marionette:SetContext', { value: 'chrome' });
-  await cmd('WebDriver:SetTimeouts', { script: 20000 });
+  await cmd('WebDriver:SetTimeouts', { script: 40000 });
   const f = { pid: p.pid, profile, log: () => log, cmd,
     js: (script, ...args) => cmd('WebDriver:ExecuteAsyncScript', { script: `const done=arguments[arguments.length-1];(async(...args)=>{const win=Services.wm.getMostRecentWindow("navigator:browser"),{gBrowser,gURLBar}=win;const sleep=ms=>new Promise(r=>win.setTimeout(r,ms));${script}})(...[...arguments].slice(0,-1)).then(done,e=>done("ERR "+e+" "+e.stack))`, args, newSandbox: true }),
     shot: async file => fs.writeFileSync(file, Buffer.from(await cmd('WebDriver:TakeScreenshot', { full: false }), 'base64')),

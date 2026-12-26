@@ -188,7 +188,7 @@ export const Lying = {
 
   // ---- memory: tabs you haven't looked at for a while are put to sleep ----
   sleepTabs(now = Date.now()) {
-    const mins = Services.prefs.getIntPref("lying.sleepMinutes", 5);
+    const mins = Services.prefs.getIntPref("lying.sleepMinutes", 30);
     let n = 0;
     if (!mins) return n;
     for (const win of this.windows()) {
@@ -254,6 +254,62 @@ export const Lying = {
       }
     } catch (e) { console.warn("Lying engine check", e); }
     this.say(this.updateState);
+  },
+  // ---- speed: encrypted website lookups through whichever service answers fastest from here ----
+  dns: { name: "", ms: 0 },
+  async pickDns() {
+    const all = JSON.parse(Services.prefs.getStringPref("lying.dnsServices", "null")) ?? { Cloudflare: "https://mozilla.cloudflare-dns.com/dns-query", Quad9: "https://dns.quad9.net/dns-query" };
+    const ask = async uri => { // looks up example.com
+      const t = ChromeUtils.now();
+      const r = await Promise.race([fetch(uri + "?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE", { headers: { accept: "application/dns-message" }, cache: "no-store", credentials: "omit" }), new Promise((_, no) => lazy.setTimeout(() => no(new Error("too slow")), 2000))]);
+      if (!r.ok) throw new Error(String(r.status));
+      await r.arrayBuffer();
+      return ChromeUtils.now() - t;
+    };
+    const tried = [];
+    for (const [name, uri] of Object.entries(all)) {
+      try {
+        await ask(uri); // the first one includes connecting, so it doesn't count
+        const ms = [await ask(uri), await ask(uri), await ask(uri)].sort((a, b) => a - b)[1];
+        tried.push({ name, uri, ms: Math.round(ms) });
+      } catch (e) { console.warn("Lying lookup", name, e); }
+    }
+    const best = tried.sort((a, b) => a.ms - b.ms)[0], d = Services.prefs.getDefaultBranch("");
+    // Defaults only: anything chosen in Settings still wins. With no usable service, use the PC's own.
+    if (best && best.ms <= 300) { d.setStringPref("network.trr.uri", best.uri); d.setIntPref("network.trr.mode", 2); this.dns = best; }
+    else { d.setIntPref("network.trr.mode", 5); this.dns = { name: "", ms: best?.ms ?? 0 }; }
+    this.say(this.updateState);
+  },
+  // Timings of the last pages, kept in memory and without their names, to find out what is slow
+  times: [],
+  watched: new WeakSet(),
+  watchSpeed(win) {
+    if (this.watched.has(win)) return;
+    this.watched.add(win);
+    const start = new WeakMap(), STOP = Ci.nsIWebProgressListener.STATE_STOP, START = Ci.nsIWebProgressListener.STATE_START, NET = Ci.nsIWebProgressListener.STATE_IS_NETWORK;
+    win.gBrowser.addTabsProgressListener({ onStateChange: (b, progress, request, flags) => {
+      if (!progress.isTopLevel || !(flags & NET)) return;
+      if (flags & START) return void start.set(b, { t: ChromeUtils.now(), prev: this.lastDoc });
+      const s = start.get(b);
+      if (!(flags & STOP) || !s || !/^https?:/.test(b.currentURI?.spec)) return;
+      start.delete(b);
+      const doc = this.lastDoc !== s.prev ? this.lastDoc : null;
+      this.times.push({ ...doc, finished: Math.round(ChromeUtils.now() - s.t) });
+      if (this.times.length > 15) this.times.shift();
+    } });
+  },
+  lastDoc: null,
+  timeDocument(channel) {
+    try {
+      const c = channel.QueryInterface(Ci.nsIHttpChannel);
+      if (!c.isMainDocumentChannel) return;
+      const t = channel.QueryInterface(Ci.nsITimedChannel), ms = (a, b) => a && b ? Math.round((b - a) / 1000) : 0;
+      this.lastDoc = { waiting: ms(t.asyncOpenTime, t.domainLookupStartTime || t.connectStartTime || t.requestStartTime), lookup: ms(t.domainLookupStartTime, t.domainLookupEndTime), connect: ms(t.connectStartTime, t.connectEndTime), answer: ms(t.requestStartTime, t.responseStartTime) };
+    } catch {}
+  },
+  speedReport() {
+    const f = this.times.map((t, i) => `${i + 1}. waiting ${t.waiting ?? "?"}, lookup ${t.lookup ?? "?"}, connect ${t.connect ?? "?"}, answer ${t.answer ?? "?"}, finished ${t.finished} ms`);
+    return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."])].join("\n");
   },
   // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
   blendIn(on) {
@@ -395,6 +451,11 @@ export const Lying = {
         lazy.setTimeout(() => this.checkUpdate(), 5000);
         lazy.setInterval(() => this.checkUpdate(), 6 * 3600000);
         lazy.setTimeout(() => this.checkEngine(), 8000);
+        lazy.setTimeout(() => this.pickDns().catch(e => console.error("Lying lookup", e)), 3000);
+        lazy.setInterval(() => this.pickDns().catch(() => {}), DAY / 4);
+        Services.obs.addObserver({ observe: c => this.timeDocument(c) }, "http-on-stop-request");
+        for (const w of this.windows()) this.watchSpeed(w);
+        Services.obs.addObserver({ observe: w => this.watchSpeed(w) }, "browser-delayed-startup-finished");
         lazy.setInterval(() => this.checkEngine(), DAY / 2);
         lazy.setTimeout(() => this.giveBackMemory(), 20000); // starting up leaves a lot lying around
         for (const w of this.windows()) { this.watchBattery(w).catch(e => console.error("Lying battery", e)); break; }

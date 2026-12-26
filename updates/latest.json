@@ -1,5 +1,5 @@
 {
-  "version": "2.9",
-  "sha256": "f612a231934eb9df5ebad22a8b1918aa3ea2b2cf355b1f5d8fb84c6de7880388",
-  "notes": "Safer, less memory, saves power, and warns you if security updates stop."
+  "version": "3.0",
+  "sha256": "8669b158fe19ca4644eebd933e4e517cf9671ef78d0f43eae9ff955a4826ed37",
+  "notes": "Websites load faster, and tabs stay awake longer."
 }
