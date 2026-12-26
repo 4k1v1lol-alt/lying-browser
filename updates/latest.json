@@ -1,5 +1,5 @@
 {
-  "version": "3.8",
-  "sha256": "e48d184c8f5f258421e0509198beb6f1323fc86cd0d9cb117ea5e14bbaff832f",
-  "notes": "Removed the Import bookmarks button."
+  "version": "3.9",
+  "sha256": "99519c5d36a79b0d76684dd98db0ff6ad5da377d12779b0c1d02262d58dc3725",
+  "notes": "Login boxes only offer your saved passwords, not passkeys or imports."
 }

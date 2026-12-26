@@ -36,6 +36,9 @@
   :root[lying] :is(#tabs-newtab-button, .titlebar-spacer[type="pre-tabs"]) { opacity: .8; }
   :root[lying] .titlebar-spacer[type="pre-tabs"] { width: 8px !important; }
 
+  /* saved logins and form suggestions: our colors, whatever the website uses */
+  :root[lying] #PopupAutoComplete { color-scheme: inherit !important; --panel-background-color: var(--ly-panel) !important; --panel-background: var(--ly-panel) !important; --panel-text-color: var(--ly-text) !important; --panel-color: var(--ly-text) !important; --panel-border-color: var(--ly-line) !important; background-color: var(--ly-panel) !important; color: var(--ly-text) !important; }
+
   /* bookmarks bar */
   :root[lying] #PersonalToolbar { padding: 0 8px 6px !important; }
   :root[lying] #PersonalToolbar .bookmark-item, :root[lying] #PersonalToolbar #bookmarks-menu-button { border-radius: calc(var(--ly-round) * .75) !important; }
