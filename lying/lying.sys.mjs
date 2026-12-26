@@ -25,7 +25,7 @@ export const PRESETS = {
 };
 export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
 export const DEFAULTS = {
-  ...PRESETS.Blossom, wallFile: "", motion: true, font: "Klee", tabs: "pill", round: 12, center: true,
+  ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, center: true,
   title: "lying", clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
   css: "",
 };
@@ -44,7 +44,7 @@ export const Lying = {
     const o = { ...DEFAULTS };
     for (const [k, v] of Object.entries(raw || {})) {
       if (["bg", "text", "accent"].includes(k)) { if (HEX.test(v)) o[k] = v; }
-      else if (k === "font") { if (Object.hasOwn(FONTS, v)) o[k] = v; }
+      else if (k === "font" || k === "titleFont") { if (Object.hasOwn(FONTS, v)) o[k] = v; }
       else if (k === "tabs") { if (["pill", "block", "line"].includes(v)) o[k] = v; }
       else if (k === "wall") { if (["none", "blossom", "file"].includes(v)) o[k] = v; }
       else if (k === "links") { if (Array.isArray(v)) o[k] = v.filter(l => /^https?:\/\//i.test(l?.url)).slice(0, 24).map(l => ({ name: String(l.name).slice(0, 40), url: String(l.url) })); }
@@ -86,6 +86,7 @@ export const Lying = {
       "--ly-dim": alpha(l.bg, l.dim / 100),
       "--ly-wall": still ? `linear-gradient(${alpha(l.bg, l.dim / 100)}, ${alpha(l.bg, l.dim / 100)}), url("${still}")` : "none",
       "--ly-round": `${l.round}px`, "--ly-font": FONTS[l.font] ? `"Lying ${l.font}", system-ui` : "system-ui",
+      "--ly-title-font": FONTS[l.titleFont] ? `"Lying ${l.titleFont}", system-ui` : "system-ui",
       "color-scheme": dark ? "dark" : "light",
     };
   },
@@ -127,7 +128,7 @@ export const Lying = {
       win._lyCss = css;
     }
   },
-  // ---- moving background: one video behind the whole window, playing only while the home page shows ----
+  // ---- moving background: one video behind the whole window, paused whenever it can't be seen ----
   backdrop(win) {
     const url = this.themed() ? this.videoUrl() : "", doc = win.document;
     let back = doc.getElementById("lying-back");
@@ -139,7 +140,7 @@ export const Lying = {
       if (!win._lyPlay) {
         win._lyPlay = () => this.play(win);
         win.gBrowser?.tabContainer.addEventListener("TabSelect", win._lyPlay);
-        for (const e of ["TabSelect", "sizemodechange", "occlusionstatechange"]) win.addEventListener(e, win._lyPlay);
+        for (const e of ["sizemodechange", "occlusionstatechange", "MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited"]) win.addEventListener(e, win._lyPlay);
       }
     }
     if (back.dataset.url !== url) {
@@ -154,8 +155,9 @@ export const Lying = {
   play(win) {
     const v = win.document.querySelector("#lying-back > video");
     if (!v) return;
-    const b = win.gBrowser?.selectedBrowser;
-    if (this.look.motion && b?.currentURI?.spec.startsWith(HOME) && win.windowState !== win.STATE_MINIMIZED && !win.isFullyOccluded) v.play().catch(() => {});
+    const l = this.look, home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
+    const hidden = win.windowState === win.STATE_MINIMIZED || win.isFullyOccluded || win.document.documentElement.hasAttribute("inDOMFullscreen"); // a full-screen video covers it
+    if (l.motion && (home || l.everywhere) && !hidden) v.play().catch(() => {});
     else v.pause();
   },
 

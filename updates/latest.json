@@ -1,5 +1,5 @@
 {
-  "version": "2.6",
-  "sha256": "6395b63f9ceeb99e4a9a5afc942f9fb3bff1bfc4ee6cbf74a224cf802fc1360b",
-  "notes": "No more Firefox logo while Lying starts, and a Start menu entry."
+  "version": "2.7",
+  "sha256": "bfa2e862cbdb6b6f2ef6011be80f8871395b9d65e0cefa2cb83c0aebd3561cc7",
+  "notes": "The background moves on every page, and the big text has a new font."
 }

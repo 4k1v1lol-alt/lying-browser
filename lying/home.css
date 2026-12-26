@@ -4,7 +4,7 @@ body{background:var(--ly-wall) 50%/cover no-repeat var(--ly-bg);color:var(--ly-t
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--ly-accent);outline-offset:2px}
 main{flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:clamp(40px,17vh,190px) 24px 80px;position:relative}
-h1{font-weight:400;font-size:clamp(52px,8.500vw,104px);line-height:1.1;margin:0 0 36px;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+h1{font-family:var(--ly-title-font);font-weight:400;font-size:clamp(64px,10vw,128px);line-height:1.1;margin:0 0 36px;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #search{width:min(600px,100%)}
 #q{width:100%;height:56px;padding:0 22px;font-size:18px;background:color-mix(in srgb,var(--ly-bg) 62%,transparent);border:1px solid var(--ly-line);border-radius:var(--ly-round);outline:0;transition:border-color .15s,background-color .15s}
 #q::placeholder{color:var(--ly-soft);opacity:1}
