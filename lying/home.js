@@ -1,0 +1,136 @@
+const { Lying, PRESETS, FONTS } = ChromeUtils.importESModule("chrome://lying/content/lying.sys.mjs");
+const $ = id => document.getElementById(id), chrome = window.browsingContext.topChromeWindow, P = Services.prefs;
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith("--") ? e.style.setProperty(k, v) : k in e ? (e[k] = v) : e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const same = (a, b) => ["bg", "text", "accent", "wall"].every(k => a[k] === b[k]);
+let clock;
+
+// Line the picture up with the one behind the toolbar, so the window is one scene.
+function align() {
+  const box = window.browsingContext.embedderElement?.getBoundingClientRect(), W = chrome.innerWidth, H = chrome.innerHeight;
+  if (!box || !img.naturalWidth) return;
+  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+  document.body.style.backgroundSize = `auto, ${w}px ${h}px`;
+  document.body.style.backgroundPosition = `0 0, ${(W - w) / 2 - box.left}px ${(H - h) / 2 - box.top}px`;
+}
+const img = new Image();
+img.onload = align;
+addEventListener("resize", align);
+
+function tick() { $("title").textContent = Lying.look.clock ? new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : Lying.look.title; }
+function drawUpdate() {
+  const u = Lying.update;
+  $("update").hidden = !u;
+  if (u) { $("update").textContent = Lying.updateState || `Update to ${u.version}`; $("update").title = u.notes; }
+  const s = $("update-status");
+  if (s) s.textContent = Lying.updateState || (u ? `Version ${u.version} is ready. ${u.notes}` : "");
+  if ($("update-button")) $("update-button").textContent = u ? "Update now" : "Check for updates";
+}
+const update = () => Lying.update ? Lying.installUpdate(window) : Lying.checkUpdate();
+function draw() {
+  drawUpdate();
+  const l = Lying.look;
+  for (const [k, v] of Object.entries(Lying.vars())) document.documentElement.style.setProperty(k, v);
+  const u = Lying.wallUrl();
+  if (u && img.src !== u) img.src = u;
+  align(); tick();
+  clearInterval(clock); if (l.clock) clock = setInterval(tick, 5000);
+  $("links").hidden = !l.showLinks;
+  $("links").replaceChildren(...l.links.map(k => el("a", { href: k.url, title: k.url }, el("img", { src: "page-icon:" + k.url, alt: "" }), el("span", { textContent: k.name }))));
+  if (!l.petals) $("petals").replaceChildren();
+  else if (!$("petals").childElementCount) $("petals").append(...Array.from({ length: 16 }, () => {
+    const r = Math.random, d = 9 + r() * 11;
+    const p = el("i", { "--x": `${r() * 260 - 60}px`, "--r": `${r() * 900}deg` });
+    Object.assign(p.style, { left: `${r() * 100}%`, animationDuration: `${d}s`, animationDelay: `${-r() * d}s`, scale: String(0.6 + r()) });
+    return p;
+  }));
+  if (!$("drawer").hidden && !$("drawer").contains(document.activeElement?.closest("input[type=text],input[type=range],input[type=color],textarea"))) drawer();
+}
+
+$("links").onclick = e => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); chrome.openTrustedLinkIn(a.href, e.ctrlKey || e.metaKey ? "tab" : "current"); };
+$("links").onauxclick = e => { const a = e.target.closest("a"); if (a && e.button === 1) { e.preventDefault(); chrome.openTrustedLinkIn(a.href, "tab"); } };
+// Hand the text to the real address bar, so typing here works exactly like typing there.
+$("search").onsubmit = e => {
+  e.preventDefault();
+  const v = $("q").value.trim();
+  if (!v) return;
+  chrome.gURLBar.value = v;
+  chrome.gURLBar.handleNavigation({});
+};
+
+// ---- customize ----
+const set = (k, v) => Lying.set({ [k]: v });
+const row = (name, input, note) => el("label", { className: "r" }, el("span", {}, name, ...(note ? [el("small", { textContent: note })] : [])), input);
+const btn = (textContent, onclick) => el("button", { className: "b", type: "button", textContent, onclick });
+const color = (k, n) => row(n, el("input", { type: "color", value: Lying.look[k], oninput: e => set(k, e.target.value) }));
+const range = (k, n, max) => row(n, el("input", { type: "range", min: 0, max, value: Lying.look[k], oninput: e => set(k, +e.target.value) }));
+const check = (n, on, fn, note) => row(n, el("input", { type: "checkbox", checked: on, onchange: e => fn(e.target.checked) }), note);
+const seg = (n, now, opts, fn) => el("div", { className: "r" }, el("span", { textContent: n }), el("div", { className: "seg", role: "group", ariaLabel: n }, ...opts.map(([v, t]) => el("button", { type: "button", textContent: t, ariaPressed: String(v === now), onclick: () => { fn(v); drawer(); } }))));
+const pick = (n, now, opts, fn, note) => row(n, el("select", { onchange: e => fn(e.target.value) }, ...opts.map(([v, t]) => el("option", { value: v, textContent: t, selected: String(v) === String(now) }))), note);
+
+function chooseImage() {
+  const fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
+  fp.init(window.browsingContext, "Choose a background", Ci.nsIFilePicker.modeOpen);
+  fp.appendFilters(Ci.nsIFilePicker.filterImages);
+  fp.open(r => { if (r === Ci.nsIFilePicker.returnOK) Lying.useImage(fp.file.path); });
+}
+function saveLinks() { set("links", [...document.querySelectorAll(".link")].map(d => { const [n, u] = d.querySelectorAll("input"); let url = u.value.trim(); if (url && !/^https?:/i.test(url)) url = "https://" + url; return { name: n.value || url, url }; })); }
+const linkRow = k => { const d = el("div", { className: "link" }, el("input", { type: "text", value: k.name, placeholder: "Name", ariaLabel: "Name", onchange: saveLinks }), el("input", { type: "text", value: k.url, placeholder: "Website", ariaLabel: "Website", onchange: saveLinks }), btn("Remove", () => { d.remove(); saveLinks(); })); return d; };
+
+function drawer() {
+  const l = Lying.look, d = $("drawer"), y = d.scrollTop, side = P.getBoolPref("sidebar.verticalTabs", false);
+  const list = el("div", {}, ...l.links.map(linkRow));
+  const paste = el("textarea", { placeholder: "Paste a look here", ariaLabel: "Paste a look", hidden: true, oninput: e => { try { const o = JSON.parse(e.target.value); delete o.css; Lying.set(o); drawer(); } catch {} } });
+  const copy = btn("Copy my look", () => { const { wallFile, css, ...o } = l; navigator.clipboard.writeText(JSON.stringify(o)); copy.textContent = "Copied"; });
+  d.replaceChildren(
+    el("header", {}, el("h2", { textContent: "Customize" }), btn("Done", closeDrawer)),
+    ...(Lying.themed() ? [] : [el("p", { className: "foot", textContent: "You have an add-on theme on, so the toolbar follows that theme." }), btn("Use the Lying look instead", async () => { const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs"); await (await AddonManager.getAddonByID("default-theme@mozilla.org")).enable(); drawer(); })]),
+    el("div", { className: "presets" }, ...Object.entries(PRESETS).map(([n, p]) => { const b = el("button", { type: "button", textContent: n, ariaPressed: String(same(p, l)), "--a": p.accent, onclick: () => { Lying.set(p); drawer(); } }); b.style.backgroundColor = p.bg; b.style.color = p.text; if (p.wall === "blossom") b.style.backgroundImage = `linear-gradient(#0008,#0008),url("chrome://lying/content/blossom.jpg")`; return b; })),
+    color("bg", "Background"), color("text", "Text"), color("accent", "Accent"),
+    el("h3", { textContent: "Picture" }),
+    el("div", { className: "wrap" }, btn("Choose my own", chooseImage), btn("Blossom", () => { set("wall", "blossom"); }), btn("None", () => { set("wall", "none"); })),
+    ...(l.wall === "none" ? [] : [range("dim", "Darken it", 90)]),
+    el("h3", { textContent: "Shape" }),
+    seg("Tabs", l.tabs, [["pill", "Pill"], ["block", "Block"], ["line", "Line"]], v => set("tabs", v)),
+    seg("Tab position", side, [[false, "Top"], [true, "Side"]], v => { P.setBoolPref("sidebar.revamp", v); P.setBoolPref("sidebar.verticalTabs", v); }),
+    seg("Size", P.getIntPref("browser.uidensity", 0), [[1, "Small"], [0, "Normal"], [2, "Big"]], v => P.setIntPref("browser.uidensity", v)),
+    range("round", "Roundness", 24),
+    pick("Font", l.font, Object.keys(FONTS).map(f => [f, f]), v => set("font", v)),
+    check("Center the address bar", l.center, v => set("center", v)),
+    pick("Bookmarks bar", P.getStringPref("browser.toolbars.bookmarks.visibility", "always"), [["never", "Hidden"], ["newtab", "New tab only"], ["always", "Always"]], v => P.setStringPref("browser.toolbars.bookmarks.visibility", v)),
+    el("div", { className: "wrap" }, btn("Move toolbar buttons", () => chrome.gCustomizeMode.enter()), btn("Themes", () => chrome.BrowserAddonUI.openAddonsMgr("addons://list/theme")), btn("Add-ons", () => chrome.BrowserAddonUI.openAddonsMgr("addons://list/extension"))),
+    el("h3", { textContent: "Home page" }),
+    row("Big text", el("input", { type: "text", value: l.title, maxLength: 60, oninput: e => set("title", e.target.value) })),
+    check("Show a clock instead", l.clock, v => set("clock", v)),
+    check("Falling petals", l.petals, v => set("petals", v), "Uses a little more power"),
+    check("Shortcuts", l.showLinks, v => set("showLinks", v)),
+    ...(l.showLinks ? [list, btn("Add a shortcut", () => { const r = linkRow({ name: "", url: "" }); list.append(r); r.querySelector("input").focus(); })] : []),
+    el("h3", { textContent: "Privacy and memory" }),
+    check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
+    check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
+    pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 5), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
+    el("div", { className: "wrap" }, btn("Bring over my Firefox data", () => Lying.importFirefox(window)), btn("All settings", () => chrome.openPreferences())),
+    el("h3", { textContent: "Updates" }),
+    el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
+    el("p", { className: "foot", id: "update-status", role: "status" }),
+    el("h3", { textContent: "Share or go deeper" }),
+    el("div", { className: "wrap" }, copy, btn("Paste a look", () => { paste.hidden = false; paste.focus(); }), btn("Reset the look", () => { Lying.reset(); drawer(); })), paste,
+    el("p", { className: "foot", textContent: "Your own CSS for the browser window:" }),
+    el("textarea", { value: l.css, spellcheck: false, ariaLabel: "Your own CSS", placeholder: "#nav-bar { opacity: .8 }", onchange: e => set("css", e.target.value) }));
+  drawUpdate();
+  d.scrollTop = y;
+}
+function openDrawer() { $("drawer").hidden = false; $("open").hidden = true; drawer(); }
+function closeDrawer() { $("drawer").hidden = true; $("open").hidden = false; }
+window.openDrawer = openDrawer;
+$("open").onclick = openDrawer;
+$("update").onclick = update;
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
+Lying.listeners.add(draw);
+addEventListener("pagehide", () => Lying.listeners.delete(draw));
+if (location.hash === "#customize") openDrawer();
+draw();

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; font-src chrome:; img-src chrome: file: page-icon: data:">
+<title>New tab</title>
+<link rel="icon" href="chrome://lying-brand/content/logo.svg">
+<link rel="stylesheet" href="chrome://lying/content/fonts.css">
+<link rel="stylesheet" href="chrome://lying/content/home.css">
+</head>
+<body>
+<div id="petals" aria-hidden="true"></div>
+<main>
+  <h1 id="title"></h1>
+  <form id="search"><input id="q" placeholder="Search DuckDuckGo or type a website" aria-label="Search DuckDuckGo or type a website" autocomplete="off" spellcheck="false"></form>
+  <nav id="links" aria-label="Shortcuts"></nav>
+</main>
+<div id="corner"><button id="open">Customize</button><button id="update" hidden></button></div>
+<aside id="drawer" aria-label="Customize" hidden></aside>
+<script src="chrome://lying/content/home.js" type="module"></script>
+</body>
+</html>

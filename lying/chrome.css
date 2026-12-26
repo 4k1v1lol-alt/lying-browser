@@ -1,0 +1,44 @@
+@import url("chrome://lying/content/fonts.css");
+@-moz-document url("chrome://browser/content/browser.xhtml") {
+  :root[lying] {
+    --tab-border-radius: var(--ly-round) !important;
+    --toolbarbutton-border-radius: calc(var(--ly-round) * .75) !important;
+    --urlbar-background-border-radius: var(--ly-round) !important;
+    --panel-border-radius: var(--ly-round) !important;
+    --arrowpanel-border-radius: var(--ly-round) !important;
+    --color-accent-primary: var(--ly-accent) !important;
+    --tab-selected-shadow: none !important;
+    --chrome-content-separator-color: transparent !important;
+  }
+  :root[lying] :is(body, #navigator-toolbox, #sidebar-main, panel, menupopup, #urlbar, .urlbar-input) { font-family: var(--ly-font) !important; }
+  /* one picture behind the whole window */
+  :root[lying] body { background: var(--ly-wall) 50% 50% / cover no-repeat var(--ly-bg) !important; }
+  :root[lying] :is(#navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar, #sidebar-main, #sidebar-container, sidebar-main) { background: none !important; border: 0 !important; box-shadow: none !important; }
+  :root[lying] #navigator-toolbox { background: linear-gradient(var(--ly-glass) 45%, transparent) !important; }
+  :root[lying] #sidebar-main { background-color: var(--ly-glass) !important; }
+  :root[lying] #tabbrowser-tabbox, :root[lying] #tabbrowser-tabpanels { background: none !important; outline: 0 !important; box-shadow: none !important; }
+  :root[lying] #nav-bar { padding: 2px 4px 6px !important; }
+
+  /* tabs */
+  :root[lying] .tab-background { box-shadow: none !important; outline: 0 !important; transition: background-color .12s; }
+  :root[lying] .tabbrowser-tab:not([selected], [multiselected]) .tab-label-container { opacity: .72; }
+  :root[lying] .tabbrowser-tab:hover .tab-label-container { opacity: 1; }
+  :root[lying] .tab-background:is([selected], [multiselected]) { background: var(--ly-on) !important; }
+  :root[lying][ly-tabs="line"] .tab-background { background: none !important; border-radius: 0 !important; }
+  :root[lying][ly-tabs="line"] .tab-background[selected] { box-shadow: inset 0 -2px var(--ly-accent) !important; }
+  :root[lying][ly-tabs="block"] #tabbrowser-tabs[orient="horizontal"] .tab-background { margin-block: 0 !important; border-radius: var(--ly-round) var(--ly-round) 0 0 !important; }
+  :root[lying] :is(#tabs-newtab-button, .titlebar-spacer[type="pre-tabs"]) { opacity: .8; }
+  :root[lying] .titlebar-spacer[type="pre-tabs"] { width: 8px !important; }
+
+  /* bookmarks bar */
+  :root[lying] #PersonalToolbar { padding: 0 8px 6px !important; }
+  :root[lying] #PersonalToolbar .bookmark-item, :root[lying] #PersonalToolbar #bookmarks-menu-button { border-radius: calc(var(--ly-round) * .75) !important; }
+  :root[lying] #PersonalToolbar .bookmark-item { padding: 5px 9px !important; margin: 0 1px !important; }
+
+  /* address bar */
+  :root[lying] #urlbar-container { --urlbar-container-height: 38px; }
+  :root[lying][ly-center] #urlbar-container { max-width: 760px !important; margin-inline: auto !important; }
+  :root[lying] #nav-bar .toolbarbutton-1 { --toolbarbutton-inner-padding: 8px; }
+
+  #lying-customize { list-style-image: url("chrome://lying/content/brush.svg") !important; -moz-context-properties: fill, stroke; fill: currentColor; }
+}

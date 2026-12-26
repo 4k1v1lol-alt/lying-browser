@@ -1,0 +1,282 @@
+// Runs inside Firefox and gives it the Lying look, home page and tab sleeping.
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
+  AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+  CustomizableUI: "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  LightweightThemeManager: "resource://gre/modules/LightweightThemeManager.sys.mjs",
+  SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setInterval: "resource://gre/modules/Timer.sys.mjs",
+});
+const UPDATES = "https://raw.githubusercontent.com/4k1v1lol-alt/lying-browser/main/updates/";
+const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org";
+
+export const PRESETS = {
+  Blossom: { bg: "#0b0b0c", text: "#f4f4f4", accent: "#ffffff", wall: "blossom", dim: 42 },
+  Void: { bg: "#000000", text: "#e8e8e8", accent: "#ffffff", wall: "none", dim: 0 },
+  Ash: { bg: "#e4e3e1", text: "#161616", accent: "#161616", wall: "none", dim: 0 },
+  Sinner: { bg: "#2a1e09", text: "#f6ead2", accent: "#d9a441", wall: "none", dim: 0 },
+  Blood: { bg: "#160506", text: "#f7e4e4", accent: "#e0303c", wall: "none", dim: 0 },
+  Bruise: { bg: "#120e1d", text: "#ece6f7", accent: "#a689e8", wall: "none", dim: 0 },
+  Frost: { bg: "#0b1620", text: "#e3eff7", accent: "#6cc3ee", wall: "none", dim: 0 },
+};
+export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
+export const DEFAULTS = {
+  ...PRESETS.Blossom, wallFile: "", font: "Klee", tabs: "pill", round: 12, center: true,
+  title: "lying", clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
+  css: "",
+};
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const [x, y] = [rgb(a), rgb(b)]; return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(", ")})`; };
+const alpha = (h, a) => `rgba(${rgb(h).join(", ")}, ${a})`;
+const isDark = h => { const [r, g, b] = rgb(h); return 0.2125 * r + 0.7154 * g + 0.0721 * b < 128; };
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export const Lying = {
+  HOME, look: null, listeners: new Set(),
+
+  // Accept only known settings with sane values: a pasted look may come from anyone.
+  clean(raw) {
+    const o = { ...DEFAULTS };
+    for (const [k, v] of Object.entries(raw || {})) {
+      if (["bg", "text", "accent"].includes(k)) { if (HEX.test(v)) o[k] = v; }
+      else if (k === "font") { if (Object.hasOwn(FONTS, v)) o[k] = v; }
+      else if (k === "tabs") { if (["pill", "block", "line"].includes(v)) o[k] = v; }
+      else if (k === "wall") { if (["none", "blossom", "file"].includes(v)) o[k] = v; }
+      else if (k === "links") { if (Array.isArray(v)) o[k] = v.filter(l => /^https?:\/\//i.test(l?.url)).slice(0, 24).map(l => ({ name: String(l.name).slice(0, 40), url: String(l.url) })); }
+      else if (k === "wallFile") { if (/^wallpaper-\d+\.[a-z0-9]+$/.test(v)) o[k] = v; }
+      else if (k === "round" || k === "dim") { if (Number.isFinite(+v)) o[k] = Math.max(0, Math.min(k === "dim" ? 90 : 24, +v)); }
+      else if (Object.hasOwn(DEFAULTS, k) && typeof v === typeof DEFAULTS[k]) o[k] = v;
+    }
+    return o;
+  },
+  read() { try { this.look = this.clean(JSON.parse(Services.prefs.getStringPref("lying.look", "{}"))); } catch { this.look = this.clean({}); } return this.look; },
+  set(patch) { Services.prefs.setStringPref("lying.look", JSON.stringify(this.clean({ ...this.look, ...patch }))); },
+  reset() { Services.prefs.clearUserPref("lying.look"); },
+
+  wallUrl() {
+    const l = this.look;
+    if (l.wall === "blossom") return "chrome://lying/content/blossom.jpg";
+    if (l.wall === "file" && l.wallFile) return PathUtils.toFileURI(PathUtils.join(PathUtils.profileDir, l.wallFile));
+    return "";
+  },
+  async useImage(path) {
+    const ext = (path.match(/\.([a-z0-9]+)$/i)?.[1] || "png").toLowerCase();
+    const name = `wallpaper-${Date.now()}.${ext}`, old = this.look.wallFile;
+    await IOUtils.copy(path, PathUtils.join(PathUtils.profileDir, name));
+    this.set({ wall: "file", wallFile: name });
+    if (old) await IOUtils.remove(PathUtils.join(PathUtils.profileDir, old), { ignoreAbsent: true });
+  },
+  vars() {
+    const l = this.look, url = this.wallUrl(), dark = isDark(l.bg);
+    return {
+      "--ly-bg": l.bg, "--ly-text": l.text, "--ly-accent": l.accent, "--ly-on-accent": isDark(l.accent) ? "#ffffff" : "#0b0b0c",
+      "--ly-soft": alpha(l.text, 0.68), "--ly-line": alpha(l.text, 0.16), "--ly-hover": alpha(l.text, 0.1), "--ly-on": alpha(l.text, 0.17),
+      "--ly-panel": mix(l.bg, dark ? "#ffffff" : "#ffffff", dark ? 0.06 : 0.45), "--ly-glass": alpha(l.bg, url ? 0.55 : 0.0), "--ly-field": url ? alpha(l.bg, 0.5) : alpha(l.text, 0.08),
+      "--ly-wall": url ? `linear-gradient(${alpha(l.bg, l.dim / 100)}, ${alpha(l.bg, l.dim / 100)}), url("${url}")` : "none",
+      "--ly-round": `${l.round}px`, "--ly-font": FONTS[l.font] ? `"Lying ${l.font}", system-ui` : "system-ui",
+      "color-scheme": dark ? "dark" : "light",
+    };
+  },
+
+  // ---- colors go through Firefox's own theme engine, so menus and panels match ----
+  themed() { return Services.prefs.getStringPref("extensions.activeThemeID", DEFAULT_THEME) === DEFAULT_THEME; },
+  applyTheme() {
+    if (!this.themed()) return;
+    const l = this.look, m = lazy.LightweightThemeManager, dark = isDark(l.bg), panel = this.vars()["--ly-panel"];
+    const data = m.themeDataFrom({
+      colors: {
+        frame: l.bg, tab_background_text: l.text, toolbar: "rgba(0, 0, 0, 0)", toolbar_text: l.text, icons: l.text, icons_attention: l.accent,
+        tab_selected: alpha(l.text, 0.17), tab_text: l.text, tab_line: "transparent", tab_loading: l.accent, tab_background_separator: "transparent",
+        toolbar_field: this.vars()["--ly-field"], toolbar_field_text: l.text, toolbar_field_border: "transparent", toolbar_field_focus: panel, toolbar_field_text_focus: l.text, toolbar_field_border_focus: alpha(l.accent, 0.55),
+        toolbar_top_separator: "transparent", toolbar_bottom_separator: "transparent", toolbar_vertical_separator: alpha(l.text, 0.16),
+        button_background_hover: alpha(l.text, 0.1), button_background_active: alpha(l.text, 0.18),
+        popup: panel, popup_text: l.text, popup_border: alpha(l.text, 0.16), popup_highlight: alpha(l.text, 0.14), popup_highlight_text: l.text,
+        sidebar: l.bg, sidebar_text: l.text, sidebar_border: "transparent", sidebar_highlight: alpha(l.text, 0.16), sidebar_highlight_text: l.text,
+        ntp_background: l.bg, ntp_text: l.text,
+      },
+      properties: { color_scheme: dark ? "dark" : "light", content_color_scheme: dark ? "dark" : "light" },
+    }, null, undefined, Services.io.newURI("chrome://lying/content/"), "look@lying", "1", null);
+    m.fallbackThemeData = data;
+    Services.obs.notifyObservers({ wrappedJSObject: data }, "lightweight-theme-styling-update");
+  },
+  applyWindow(win) {
+    const root = win.document.documentElement, l = this.look, on = this.themed();
+    for (const [k, v] of Object.entries(this.vars())) if (k.startsWith("--")) root.style.setProperty(k, v);
+    root.toggleAttribute("lying", on);
+    root.setAttribute("ly-tabs", l.tabs);
+    root.toggleAttribute("ly-center", l.center);
+    root.toggleAttribute("ly-wall", on && !!this.wallUrl());
+    const css = l.css ? "data:text/css;charset=utf-8," + encodeURIComponent(l.css) : "";
+    if (win._lyCss !== css) {
+      const u = win.windowUtils;
+      if (win._lyCss) u.removeSheetUsingURIString(win._lyCss, u.USER_SHEET);
+      if (css) u.loadSheetUsingURIString(css, u.USER_SHEET);
+      win._lyCss = css;
+    }
+  },
+  *windows() { for (const w of Services.wm.getEnumerator("navigator:browser")) if (w.gBrowser && !w.closed) yield w; },
+  apply() {
+    this.read();
+    this.applyTheme();
+    for (const w of this.windows()) this.applyWindow(w);
+    for (const f of this.listeners) try { f(); } catch { this.listeners.delete(f); }
+  },
+  openCustomize(win) {
+    const tab = win.gBrowser.tabs.find(t => t.linkedBrowser.currentURI?.spec.startsWith(HOME));
+    if (tab) { win.gBrowser.selectedTab = tab; tab.linkedBrowser.contentWindow?.openDrawer?.(); }
+    else win.openTrustedLinkIn(HOME + "#customize", "tab");
+  },
+
+  // ---- memory: tabs you haven't looked at for a while are put to sleep ----
+  sleepTabs(now = Date.now()) {
+    const mins = Services.prefs.getIntPref("lying.sleepMinutes", 5);
+    let n = 0;
+    if (!mins) return n;
+    for (const win of this.windows()) {
+      const idle = win.gBrowser.tabs.filter(t => t.linkedPanel && !t.selected && !t.multiselected && !t.pinned && !t.soundPlaying && !t.hasAttribute("sharing") && !t.pictureinpicture
+        && !t.hasAttribute("busy") && now - t.lastAccessed > mins * 60000 && /^https?:/.test(t.linkedBrowser.currentURI.spec));
+      for (const t of idle) win.gBrowser.prepareDiscardBrowser(t).then(() => win.gBrowser.discardBrowser(t)).catch(() => {});
+      n += idle.length;
+    }
+    if (n) lazy.setTimeout(() => this.giveBackMemory(), 3000);
+    return n;
+  },
+
+  // Clean up right away instead of whenever Firefox gets around to it
+  giveBackMemory() {
+    Services.obs.notifyObservers(null, "child-mmu-request");
+    Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {});
+  },
+
+  async onlyDuckDuckGo() {
+    const s = lazy.SearchService;
+    await s.init();
+    const all = await s.getEngines(), ddg = all.find(e => /duckduckgo/i.test(e.name));
+    if (!ddg) return;
+    ddg.hidden = false;
+    const why = s.CHANGE_REASON?.UNKNOWN;
+    if (s.defaultEngine !== ddg) await s.setDefault(ddg, why);
+    if (s.defaultPrivateEngine !== ddg) await s.setDefaultPrivate(ddg, why);
+    for (const e of all) if (e !== ddg) e.hidden = true;
+  },
+
+  // ---- updates: the browser downloads and checks them, Lying.exe swaps the files in ----
+  version: "", update: null, updateState: "",
+  say(state) { this.updateState = state; for (const f of this.listeners) try { f(); } catch { this.listeners.delete(f); } },
+  async get(name) {
+    const r = await fetch(Services.prefs.getStringPref("lying.updateUrl", UPDATES) + name, { cache: "no-store", credentials: "omit" });
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r;
+  },
+  async checkUpdate() {
+    if (this.updating) return;
+    this.say("Checking...");
+    try {
+      this.version ||= (await (await fetch("chrome://lying/content/version.txt")).text()).trim();
+      const u = await (await this.get("latest.json")).json();
+      if (!/^\d+(\.\d+){1,3}$/.test(u.version) || !/^[0-9a-f]{64}$/.test(u.sha256)) throw new Error("bad update info");
+      this.update = Services.vc.compare(u.version, this.version) > 0 ? { version: u.version, sha256: u.sha256, notes: String(u.notes || "").slice(0, 500) } : null;
+      this.say(this.update ? "" : "You have the newest version.");
+    } catch (e) { console.warn("Lying update check", e); this.say("Couldn't check for updates."); }
+  },
+  async installUpdate(win) {
+    const u = this.update;
+    if (!u || this.updating) return;
+    this.updating = true;
+    this.say("Downloading...");
+    try {
+      const bytes = new Uint8Array(await (await this.get(`Lying-${u.version}.zip`)).arrayBuffer());
+      const h = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
+      h.init(Ci.nsICryptoHash.SHA256);
+      h.update(bytes, bytes.length);
+      const got = Array.from(h.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+      if (got !== u.sha256) throw new Error("The download was damaged.");
+      const dir = PathUtils.join(PathUtils.profileDir, "update");
+      await IOUtils.makeDirectory(dir);
+      await IOUtils.write(PathUtils.join(dir, "update.zip"), bytes);
+      await IOUtils.writeJSON(PathUtils.join(dir, "update.json"), u); // last, so a half-finished download is never used
+      Services.prefs.setBoolPref("browser.sessionstore.resume_session_once", true); // same tabs after the restart
+      this.updating = false;
+      if (this.runLauncher(win, "--restart")) this.say("Restarting...");
+    } catch (e) { console.error("Lying update", e); this.updating = false; this.say("The update didn't download. Try again later."); }
+  },
+  runLauncher(win, arg) {
+    const exe = Services.dirsvc.get("GreD", Ci.nsIFile).parent;
+    exe.append("Lying.exe");
+    if (!exe.exists()) { Services.prompt.alert(win, "Lying", "Can't find Lying.exe next to the firefox folder."); return false; }
+    const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+    p.init(exe);
+    p.runw(false, [arg], 1);
+    Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    return true;
+  },
+  // Lying.exe does the copying, because the files can't be swapped while the browser is open.
+  importFirefox(win) { this.runLauncher(win, "--import"); },
+  // Bookmarks saved in "Bookmarks Menu" don't show on the bar by themselves, so give them a button there.
+  async bookmarksBar() {
+    if (Services.prefs.getBoolPref("lying.barSetUp", false)) return; // once, so you can still move or remove it
+    Services.prefs.setStringPref("browser.toolbars.bookmarks.visibility", "always");
+    Services.prefs.setBoolPref("browser.toolbars.bookmarks.showOtherBookmarks", true);
+    const menu = await lazy.PlacesUtils.promiseBookmarksTree(lazy.PlacesUtils.bookmarks.menuGuid);
+    if (menu?.children?.length && !lazy.CustomizableUI.getPlacementOfWidget("bookmarks-menu-button")) lazy.CustomizableUI.addWidgetToArea("bookmarks-menu-button", lazy.CustomizableUI.AREA_BOOKMARKS, 0);
+    Services.prefs.setBoolPref("lying.barSetUp", true);
+  },
+  async afterImport() {
+    if (!Services.prefs.getBoolPref("lying.justImported", false)) return;
+    Services.prefs.clearUserPref("lying.justImported");
+    Services.prefs.clearUserPref("lying.barSetUp");
+    await (await lazy.AddonManager.getAddonByID(DEFAULT_THEME))?.enable(); // keep the Lying look
+  },
+
+  // Own icon and own taskbar button on Windows, separate from a normal Firefox
+  async brandWindow(win) {
+    if (Services.appinfo.OS !== "WINNT") return;
+    try {
+      Cc["@mozilla.org/windows-taskbar;1"].getService(Ci.nsIWinTaskbar).setGroupIdForWindow(win, "Lying.Browser");
+      const blob = await (await win.fetch("chrome://lying-brand/content/256.png")).arrayBuffer();
+      const img = Cc["@mozilla.org/image/tools;1"].getService(Ci.imgITools).decodeImageFromArrayBuffer(blob, "image/png");
+      Cc["@mozilla.org/windows-ui-utils;1"].getService(Ci.nsIWindowsUIUtils).setWindowIcon(win, img, img);
+    } catch (e) { console.error("Lying icon", e); }
+  },
+
+  start() {
+    this.read();
+    try { L10nRegistry.getInstance().registerSources([new L10nFileSource("lying", "app", ["en-US"], "chrome://lying/content/l10n/{locale}/")]); } catch (e) { console.error("Lying brand", e); }
+    const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
+    sheets.loadAndRegisterSheet(Services.io.newURI("chrome://lying/content/pages.css"), sheets.USER_SHEET);
+    const again = () => lazy.setTimeout(() => this.apply(), 0);
+    Services.prefs.addObserver("lying.look", () => this.apply());
+    Services.prefs.addObserver("extensions.activeThemeID", again);
+    this._obs = (subject, topic) => {
+      if (topic === "domwindowopened") {
+        subject.addEventListener("load", () => { if (/^chrome:/.test(subject.location.href)) this.brandWindow(subject); }, { once: true });
+      } else if (topic === "browser-window-before-show") {
+        const u = subject.windowUtils;
+        u.loadSheetUsingURIString("chrome://lying/content/chrome.css", u.USER_SHEET);
+        this.applyWindow(subject);
+      } else if (topic === "final-ui-startup") {
+        lazy.AboutNewTab.newTabURL = HOME;
+        try {
+          lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
+        } catch (e) { console.error("Lying button", e); }
+      } else if (topic === "sessionstore-windows-restored") {
+        if (!Services.prefs.getBoolPref("lying.setUp", false)) { // once, so you can still add it back
+          lazy.CustomizableUI.removeWidgetFromArea("firefox-view-button");
+          Services.prefs.setBoolPref("lying.setUp", true);
+        }
+        this.apply();
+        this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
+        this.onlyDuckDuckGo().catch(e => console.error("Lying search", e));
+        lazy.AddonManager.addAddonListener({ onEnabled: a => a.type === "theme" && again() });
+        lazy.setInterval(() => this.sleepTabs(), 60000);
+        lazy.setTimeout(() => this.checkUpdate(), 5000);
+        lazy.setInterval(() => this.checkUpdate(), 6 * 3600000);
+      }
+    };
+    Services.ww.registerNotification({ observe: this._obs });
+    for (const t of ["browser-window-before-show", "final-ui-startup", "sessionstore-windows-restored"]) Services.obs.addObserver(this._obs, t);
+  },
+};

@@ -1,0 +1,18 @@
+/* Built-in pages, everywhere in the browser */
+@-moz-document url-prefix("about:") {
+  :root {
+    --color-accent-primary: light-dark(#1b1b1d, #f2f2f2) !important; --color-accent-primary-hover: light-dark(#3a3a3d, #d6d6d6) !important; --color-accent-primary-active: light-dark(#555, #bcbcbc) !important;
+    --color-accent-primary-selected: light-dark(#1b1b1d, #f2f2f2) !important; --button-text-color-primary: light-dark(#fff, #0b0b0c) !important; --focus-outline-color: light-dark(#1b1b1d, #f2f2f2) !important;
+  }
+}
+@-moz-document url-prefix("about:privatebrowsing") {
+  html.private, html.private body { background: #0b0b0c !important; }
+  .promo, .info { background-color: #1a1a1c !important; }
+  .info-border, .promo { border-color: #ffffff2b !important; background: #1a1a1c !important; }
+  :is(.info, .promo, .info-border, .search-inner-wrapper, .search-inner-wrapper *) { border-color: #ffffff2b !important; }
+  .search-handoff-button { background-color: #1a1a1c !important; }
+}
+@-moz-document url("chrome://browser/content/aboutDialog.xhtml") {
+  #aboutDialog, #aboutDialogContainer, #clientBox, #bottomBox { background: #0b0b0c !important; }
+  #communityDesc, #communityExperimentalDesc, #contributeDesc, #distribution, #distributionId { display: none !important; }
+}
