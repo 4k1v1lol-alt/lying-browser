@@ -1,5 +1,5 @@
 {
-  "version": "3.9",
-  "sha256": "99519c5d36a79b0d76684dd98db0ff6ad5da377d12779b0c1d02262d58dc3725",
-  "notes": "Login boxes only offer your saved passwords, not passkeys or imports."
+  "version": "4.0",
+  "sha256": "69fcd26a2c0897170b63cc0cae6f12c91369681a57edf2d579a30828fcc68ffc",
+  "notes": "Fixes Lying freezing, and records freezes in the speed report."
 }

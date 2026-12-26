@@ -216,14 +216,7 @@ export const Lying = {
       for (const t of idle) win.gBrowser.prepareDiscardBrowser(t).then(() => win.gBrowser.discardBrowser(t)).catch(() => {});
       n += idle.length;
     }
-    if (n) lazy.setTimeout(() => this.giveBackMemory(), 3000);
     return n;
-  },
-
-  // Clean up right away instead of whenever Firefox gets around to it
-  giveBackMemory() {
-    Services.obs.notifyObservers(null, "child-mmu-request");
-    Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager).minimizeMemoryUsage(() => {});
   },
 
   async onlyDuckDuckGo() {
@@ -336,9 +329,21 @@ export const Lying = {
       this.lastDoc = { waiting: ms(t.asyncOpenTime, t.domainLookupStartTime || t.connectStartTime || t.requestStartTime), lookup: ms(t.domainLookupStartTime, t.domainLookupEndTime), connect: ms(t.connectStartTime, t.connectEndTime), answer: ms(t.requestStartTime, t.responseStartTime) };
     } catch {}
   },
+  // Notices when the whole browser stood still, for the speed report. Kept across restarts.
+  freezes() { try { return JSON.parse(Services.prefs.getStringPref("lying.freezes", "[]")); } catch { return []; } },
+  watchFreezes() {
+    let last = Date.now();
+    lazy.setInterval(() => {
+      const now = Date.now(), stood = now - last - 1000;
+      last = now;
+      if (stood < 1500 || stood > 600000) return; // much longer means the PC was asleep
+      const w = Services.wm.getMostRecentWindow("navigator:browser");
+      Services.prefs.setStringPref("lying.freezes", JSON.stringify([...this.freezes(), { at: now, ms: stood, tabs: w?.gBrowser?.tabs.length ?? 0, video: !!w?.document.querySelector("#lying-back > video:not([paused])") && !w.document.querySelector("#lying-back > video").paused }].slice(-10)));
+    }, 1000);
+  },
   speedReport() {
     const f = this.times.map((t, i) => `${i + 1}. waiting ${t.waiting ?? "?"}, lookup ${t.lookup ?? "?"}, connect ${t.connect ?? "?"}, answer ${t.answer ?? "?"}, finished ${t.finished} ms`);
-    return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."])].join("\n");
+    return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."]), ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
   },
   // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
   blendIn(on) {
@@ -515,6 +520,7 @@ export const Lying = {
         }
         this.apply();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
+        this.watchFreezes();
         this.installRoblox().catch(e => console.error("Lying Roblox", e));
         try { this.registerBrowser(); } catch (e) { console.error("Lying default", e); }
         this.removeOldLauncher();
@@ -531,7 +537,6 @@ export const Lying = {
         for (const w of this.windows()) this.watchSpeed(w);
         Services.obs.addObserver({ observe: w => this.watchSpeed(w) }, "browser-delayed-startup-finished");
         lazy.setInterval(() => this.checkEngine(), DAY / 2);
-        lazy.setTimeout(() => this.giveBackMemory(), 20000); // starting up leaves a lot lying around
         for (const w of this.windows()) { this.watchBattery(w).catch(e => console.error("Lying battery", e)); break; }
       }
     };
