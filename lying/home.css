@@ -25,6 +25,11 @@ h1{font-family:var(--ly-title-font);font-weight:400;font-size:clamp(64px,10vw,12
 #petals i{position:absolute;top:-24px;width:9px;height:7px;background:var(--ly-text);opacity:.6;border-radius:80% 10% 80% 30%;animation:fall linear infinite;will-change:transform}
 @keyframes fall{to{transform:translate(var(--x),108vh) rotate(var(--r))}}
 @media(prefers-reduced-motion:reduce){#petals{display:none}}
+/* bring over my data */
+#bring{width:min(560px,92vw);max-height:80vh;overflow:auto;padding:26px;color:var(--ly-text);background:var(--ly-panel);border:1px solid var(--ly-line);border-radius:calc(var(--ly-round)*1.5)}
+#bring::backdrop{background:#000a}#bring p{color:var(--ly-soft);margin:6px 0 18px}#bring .err{color:#ff9a80}
+#bring .src{display:block;width:100%;text-align:left;padding:13px 16px;margin:8px 0;background:var(--ly-hover);border:1px solid var(--ly-line);border-radius:var(--ly-round)}
+#bring .src:hover{border-color:var(--ly-accent)}#bring .src small{display:block;color:var(--ly-soft);font-size:13px;overflow-wrap:anywhere}#bring progress{width:100%;accent-color:var(--ly-accent)}
 /* customize */
 #drawer{width:360px;flex:none;height:100%;overflow:auto;padding:22px 22px 40px;background:var(--ly-panel);border-left:1px solid var(--ly-line);position:relative;scrollbar-width:thin}
 #drawer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}

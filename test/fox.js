@@ -24,5 +24,6 @@ exports.launch = async (dir, { profile, winProfile, prefs = {}, env = {}, online
     shot: async file => fs.writeFileSync(file, Buffer.from(await cmd('WebDriver:TakeScreenshot', { full: false }), 'base64')),
     quit: async () => { f.js('Services.startup.quit(Ci.nsIAppStartup.eForceQuit)').catch(() => {}); await Promise.race([new Promise(r => p.on('exit', r)), new Promise(r => setTimeout(r, 8000))]); if (p.exitCode === null) { console.log('(had to be killed)'); p.kill('SIGKILL'); } } };
   await f.js('win.resizeTo(1280,800)').catch(() => {});
+  if (prefs['lying.importOffered'] === undefined) await f.js('Services.prefs.setBoolPref("lying.importOffered",true);for(const b of gBrowser.browsers)b.contentDocument?.getElementById("bring")?.close()').catch(() => {});
   return f;
 };

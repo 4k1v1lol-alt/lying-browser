@@ -40,3 +40,4 @@ override chrome://global/skin/illustrations/kit-confetti.svg chrome://lying-bran
 override chrome://global/skin/illustrations/kit-holding-lock.svg chrome://lying-brand/content/logo.svg
 override chrome://global/skin/illustrations/kit-in-circle.svg chrome://lying-brand/content/logo.svg
 override chrome://global/skin/illustrations/kit-sympathetic.svg chrome://lying-brand/content/logo.svg
+override chrome://browser/content/aiwindow/assets/aitab-error-kit.svg chrome://lying-brand/content/logo.svg

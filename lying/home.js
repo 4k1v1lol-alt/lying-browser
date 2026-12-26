@@ -119,7 +119,7 @@ function drawer() {
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
     check("Harder to recognize", P.getBoolPref("privacy.resistFingerprinting", false), v => Lying.blendIn(v), "Sites can't tell your PC apart as easily. Can break some sites, games and maps"),
     pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 30), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
-    el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault())]), btn("All settings", () => chrome.openPreferences())),
+    el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault())]), btn("Bring over my data", () => { closeDrawer(); bring(); }), btn("All settings", () => chrome.openPreferences())),
     el("div", { className: "r" }, el("span", {}, el("small", { id: "dns-status" })), speed),
     el("h3", { textContent: "Updates" }),
     el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
@@ -132,6 +132,26 @@ function drawer() {
   drawUpdate();
   d.scrollTop = y;
 }
+// ---- bring over my data ----
+const { Import } = ChromeUtils.importESModule("chrome://lying/content/import.sys.mjs");
+async function bring() {
+  const d = $("bring"), later = btn("Not now", () => { P.setBoolPref("lying.importOffered", true); d.close(); }), title = t => el("h2", { id: "bring-title", textContent: t });
+  if (!d.open) d.showModal();
+  d.replaceChildren(title("Looking for your stuff..."), el("p", { textContent: "Checking for Firefox and older Lying folders. This can take up to 20 seconds." }));
+  const all = await Import.find(), err = el("p", { className: "err", role: "alert" });
+  if (!all.length) return d.replaceChildren(title("Nothing found"), el("p", { textContent: "I couldn't find a Firefox or an older Lying folder on this computer." }), later);
+  const NAMES = { firefox: "Your Firefox", lying: "An older Lying folder", bin: "A Lying folder in the Recycle Bin" };
+  d.replaceChildren(title("Bring over your stuff"), el("p", { textContent: "Bookmarks, passwords, add-ons, logins and history. Pick where from. It's only copied, so the original stays as it is, and it replaces what's in Lying now." }), err,
+    ...all.slice(0, 12).map(s => el("button", { className: "src", type: "button", onclick: async () => {
+      const bar = el("progress", {}), note = el("p", { textContent: "Please leave Lying open. It restarts by itself when it's done." });
+      const list = [...d.children]; d.replaceChildren(title("Copying..."), note, bar);
+      try { await Import.bring(s, (n, of) => { bar.max = of; bar.value = n; }); title("Restarting..."); Import.restart(); }
+      catch (e) { console.error("Lying import", e); d.replaceChildren(...list); err.textContent = e.message; }
+    } }, `${NAMES[s.kind]}, last used ${new Date(s.used).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, el("small", { textContent: `${[s.bookmarks === 1 ? "1 bookmark" : s.bookmarks ? `${s.bookmarks} bookmarks` : "", s.passwords ? "saved passwords" : ""].filter(Boolean).join(" and ") || "Nothing saved"}. ${s.path}` }))), later);
+}
+window.bringData = bring;
+if (!P.getBoolPref("lying.importOffered", false)) Import.empty().then(e => (e ? bring() : P.setBoolPref("lying.importOffered", true)));
+
 function openDrawer() { $("drawer").hidden = false; $("open").hidden = true; drawer(); }
 function closeDrawer() { $("drawer").hidden = true; $("open").hidden = false; }
 window.openDrawer = openDrawer;
