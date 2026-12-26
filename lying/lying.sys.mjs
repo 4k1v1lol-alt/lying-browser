@@ -4,6 +4,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   CustomizableUI: "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   LightweightThemeManager: "resource://gre/modules/LightweightThemeManager.sys.mjs",
@@ -237,7 +238,7 @@ export const Lying = {
     for (const e of all) if (e !== ddg) e.hidden = true;
   },
 
-  // ---- updates: the browser downloads and checks them, Lying.exe swaps the files in ----
+  // ---- updates ----
   version: "", update: null, updateState: "",
   say(state) { this.updateState = state; for (const f of this.listeners) try { f(); } catch { this.listeners.delete(f); } },
   async get(name) {
@@ -356,27 +357,62 @@ export const Lying = {
       h.update(bytes, bytes.length);
       const got = Array.from(h.finish(false), c => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
       if (got !== u.sha256) throw new Error("The download was damaged.");
-      const dir = PathUtils.join(PathUtils.profileDir, "update");
-      await IOUtils.makeDirectory(dir);
-      await IOUtils.write(PathUtils.join(dir, "update.zip"), bytes);
-      await IOUtils.writeJSON(PathUtils.join(dir, "update.json"), u); // last, so a half-finished download is never used
+      await this.unpackUpdate(bytes);
       Services.prefs.setBoolPref("browser.sessionstore.resume_session_once", true); // same tabs after the restart
+      Services.appinfo.invalidateCachesOnRestart();
       this.updating = false;
-      if (this.runLauncher(win, "--restart")) this.say("Restarting...");
+      this.say("Restarting...");
+      Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart);
     } catch (e) { console.error("Lying update", e); this.updating = false; this.say("The update didn't download. Try again later."); }
   },
-  runLauncher(win, arg, quit = true) {
-    const exe = Services.dirsvc.get("GreD", Ci.nsIFile).parent;
-    exe.append("Lying.exe");
-    if (!exe.exists()) { Services.prompt.alert(win, "Lying", "Can't find Lying.exe next to the firefox folder."); return false; }
-    const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
-    p.init(exe);
-    p.runw(false, [arg], 1);
-    if (quit) Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
-    return true;
+  // Puts the new files next to the old ones in firefox/lying-new. mozilla.cfg swaps the folders at the
+  // next start, before anything has them open. Only Lying's own files can ever be written.
+  async unpackUpdate(bytes) {
+    const base = Services.dirsvc.get("GreD", Ci.nsIFile).path, fresh = PathUtils.join(base, "lying-new"), tmp = PathUtils.join(PathUtils.profileDir, "lying-update.zip");
+    const CONFIG = ["firefox/mozilla.cfg", "firefox/distribution/policies.json", "firefox/defaults/pref/lying-prefs.js"];
+    const zip = Cc["@mozilla.org/libjar/zip-reader;1"].createInstance(Ci.nsIZipReader), file = p => new lazy.FileUtils.File(p);
+    await IOUtils.remove(fresh, { recursive: true, ignoreAbsent: true });
+    await IOUtils.write(tmp, bytes);
+    try {
+      zip.open(file(tmp));
+      const names = [...zip.findEntries(null)].filter(n => !n.endsWith("/"));
+      for (const n of names) if (!CONFIG.includes(n) && !(/^firefox\/lying\/[\w@.\/-]+$/.test(n) && !n.split("/").some(s => !s || /^\.+$/.test(s)))) throw new Error("Unexpected file in the update: " + n);
+      for (const n of [...CONFIG, "firefox/lying/lying.sys.mjs", "firefox/lying/version.txt", "firefox/lying/chrome.manifest"]) if (!names.includes(n)) throw new Error("The update is missing " + n);
+      const place = async (n, path) => { await IOUtils.makeDirectory(PathUtils.parent(path)); zip.extract(n, file(path)); };
+      for (const n of names) if (n.startsWith("firefox/lying/")) await place(n, PathUtils.join(fresh, ...n.split("/").slice(2)));
+      for (const n of CONFIG) await place(n, PathUtils.join(base, ...n.split("/").slice(1)) + ".new");
+      for (const n of CONFIG) { const to = PathUtils.join(base, ...n.split("/").slice(1)); await IOUtils.move(to + ".new", to); }
+      await IOUtils.writeUTF8(PathUtils.join(fresh, "ready"), ""); // last, so a half-finished update is never used
+    } finally { try { zip.close(); } catch {} await IOUtils.remove(tmp, { ignoreAbsent: true }); }
   },
   // ---- default browser: Windows' page for Lying, not Firefox's button, which would skip our data folder ----
-  makeDefault(win) { this.runLauncher(win ?? Services.wm.getMostRecentWindow("navigator:browser"), "--default", false); },
+  makeDefault() {
+    this.registerBrowser();
+    const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess), exe = Services.dirsvc.get("WinD", Ci.nsIFile);
+    exe.append("explorer.exe");
+    p.init(exe);
+    p.runw(false, ["ms-settings:defaultapps?registeredAppUser=Lying"], 1); // Windows only lets the person choose
+  },
+  paths() {
+    const exe = Services.dirsvc.get("XREExeF", Ci.nsIFile), icon = Services.dirsvc.get("GreD", Ci.nsIFile);
+    for (const s of ["lying", "brand", "lying.ico"]) icon.append(s);
+    return { exe, icon, data: PathUtils.profileDir };
+  },
+  // Lists Lying as a browser for this Windows user. Only touches Lying's own entries.
+  registerBrowser() {
+    if (Services.appinfo.OS !== "WINNT") return;
+    const { exe, icon, data } = this.paths(), start = `"${exe.path}" -profile "${data}"`, ico = icon.path + ",0", ID = "LyingHTML", C = "Software\\Clients\\StartMenuInternet\\Lying", K = "Software\\Classes\\" + ID;
+    const files = Object.fromEntries([".htm", ".html", ".shtml", ".xht", ".xhtml", ".svg", ".webp", ".avif", ".pdf"].map(e => [e, ID])), app = { ApplicationName: "Lying", ApplicationDescription: "A private web browser", ApplicationIcon: ico };
+    for (const [path, values] of Object.entries({
+      [K]: { "": "Lying", FriendlyTypeName: "Lying", "URL Protocol": "" }, [K + "\\Application"]: { ...app, ApplicationCompany: "Lying", AppUserModelId: APP_ID }, [K + "\\DefaultIcon"]: { "": ico }, [K + "\\shell\\open\\command"]: { "": start + ' -url "%1"' },
+      [C]: { "": "Lying" }, [C + "\\DefaultIcon"]: { "": ico }, [C + "\\shell\\open\\command"]: { "": start }, [C + "\\Capabilities"]: app, [C + "\\Capabilities\\Startmenu"]: { StartMenuInternet: "Lying" },
+      [C + "\\Capabilities\\URLAssociations"]: { http: ID, https: ID }, [C + "\\Capabilities\\FileAssociations"]: files, "Software\\RegisteredApplications": { Lying: C + "\\Capabilities" },
+    })) {
+      const k = Cc["@mozilla.org/windows-registry-key;1"].createInstance(Ci.nsIWindowsRegKey);
+      k.create(k.ROOT_KEY_CURRENT_USER, path, k.ACCESS_READ | k.ACCESS_WRITE);
+      try { for (const [n, v] of Object.entries(values)) if (!k.hasValue(n) || k.readStringValue(n) !== v) k.writeStringValue(n, v); } finally { k.close(); }
+    }
+  },
   isDefault() {
     if (Services.appinfo.OS !== "WINNT") return false;
     const read = path => {
@@ -392,8 +428,6 @@ export const Lying = {
     s.isDefaultBrowser = () => this.isDefault();
     s.isDefaultBrowserAsync = async () => this.isDefault();
   },
-  // Lying.exe does the copying, because the files can't be swapped while the browser is open.
-  importFirefox(win) { this.runLauncher(win, "--import"); },
   // Bookmarks saved in "Bookmarks Menu" don't show on the bar by themselves, so give them a button there.
   async bookmarksBar() {
     if (Services.prefs.getBoolPref("lying.barSetUp", false)) return; // once, so you can still move or remove it
@@ -434,13 +468,20 @@ export const Lying = {
   // open for a pinned button from it. Made again if the Lying folder moves.
   async startMenu() {
     if (Services.appinfo.OS !== "WINNT") return;
-    const exe = Services.dirsvc.get("GreD", Ci.nsIFile).parent, link = Services.dirsvc.get("Progs", Ci.nsIFile);
-    exe.append("Lying.exe");
-    link.append("Lying.lnk");
-    if (!exe.exists() || (link.exists() && Services.prefs.getStringPref("lying.shortcut", "") === exe.path)) return;
-    if (link.exists()) link.remove(false);
-    await Cc["@mozilla.org/browser/shell-service;1"].getService(Ci.nsIWindowsShellService).createShortcut(exe, [], "Lying", exe, 0, APP_ID, "Programs", "Lying.lnk");
-    Services.prefs.setStringPref("lying.shortcut", exe.path);
+    const { exe, icon, data } = this.paths(), mark = exe.path + "|" + data + "|2", same = Services.prefs.getStringPref("lying.shortcut", "") === mark;
+    for (const [key, where] of [["Progs", "Programs"], ["Desk", "Desktop"]]) {
+      const link = Services.dirsvc.get(key, Ci.nsIFile);
+      link.append("Lying.lnk");
+      if (same && (link.exists() || where === "Desktop")) continue; // a deleted desktop icon stays deleted
+      if (link.exists()) link.remove(false);
+      await Cc["@mozilla.org/browser/shell-service;1"].getService(Ci.nsIWindowsShellService).createShortcut(exe, ["-profile", data], "Lying", icon, 0, APP_ID, where, "Lying.lnk");
+    }
+    Services.prefs.setStringPref("lying.shortcut", mark);
+  },
+  // Lying.exe used to start and update the browser. Antivirus programs took it for a password stealer.
+  async removeOldLauncher() {
+    const top = PathUtils.parent(Services.dirsvc.get("GreD", Ci.nsIFile).path), data = PathUtils.profileDir;
+    for (const p of [PathUtils.join(top, "Lying.exe"), PathUtils.join(data, "update-work"), PathUtils.join(data, "update"), PathUtils.join(data, "import.lock"), PathUtils.join(data, "lying-version")]) await IOUtils.remove(p, { recursive: true, ignoreAbsent: true }).catch(e => console.warn("Lying cleanup", e));
   },
 
   start() {
@@ -474,6 +515,8 @@ export const Lying = {
         this.apply();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
         this.installRoblox().catch(e => console.error("Lying Roblox", e));
+        try { this.registerBrowser(); } catch (e) { console.error("Lying default", e); }
+        this.removeOldLauncher();
         this.startMenu().catch(e => console.error("Lying shortcut", e));
         this.onlyDuckDuckGo().catch(e => console.error("Lying search", e));
         lazy.AddonManager.addAddonListener({ onEnabled: a => a.type === "theme" && again() });

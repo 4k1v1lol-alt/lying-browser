@@ -1,24 +1,22 @@
 # Working on Lying
 
 - **Pushing `updates/` to `main` ships to the owner's computer.** Never push a release that hasn't passed the tests.
-- Release: `./release.sh 2.4 "One short sentence on what changed"`, then commit everything and push. The version must go up. Needs Go and Node.
+- Release: `./release.sh 2.4 "One short sentence on what changed"`, then commit everything and push. The version must go up. Needs Node.
 - `updates/latest.json` holds the SHA-256 of the zip. Always make both with `release.sh`, never by hand.
-- An update can only replace the paths in `parts` in `launcher/update.go`. Never add Firefox's own files or `data/`. Firefox updates itself.
 - Never commit Firefox binaries or anyone's `data` folder: the repository is meant to be public.
 - Test on Linux with the current Firefox release from download.mozilla.org, unpacked (tests need a display, e.g. `xvfb-run -a -s "-screen 0 1280x800x24"`):
   - `./build.sh <copy of firefox>` then `node test/test.js <that copy>`
   - `node test/update-test.js <plain firefox>` for the updater
-  - `node test/import-test.js <plain firefox> <copy with Lying> <linux build of launcher> <darkreader.xpi> <ublock.xpi>` for the importer
 - The base is regular Firefox, not ESR: an older base can't read site data imported from the owner's Firefox.
 - In `home.js`, load `lying.sys.mjs` with `ChromeUtils.importESModule`; a normal `import` gets a separate copy.
 - The moving background is one `<video>` behind the whole browser window (`backdrop()` in `lying.sys.mjs`). The home page is see-through; the video keeps playing on websites unless `everywhere` is off, and pauses when minimized, covered or behind a full-screen video.
-- Opening `Lying.exe` from an extracted update zip installs it into the Lying folder it finds nearby (`launcher/install.go`).
-- Test `Lying.exe` itself with Wine (`apt-get update && apt-get install wine64 wine xdotool`) before releasing launcher changes. Run it with `env -i` (this container's environment crashes Wine) and a stand-in `firefox.exe` that holds `data\parent.lock`.
 - The real Windows build also runs in Wine with the `MOZ_DISABLE_*_SANDBOX=1` variables set and `gfx.webrender.software` on, which is enough to check windows and icons.
 - `brandWindow()` must stay synchronous and run before a window is shown, or Firefox's icon flashes.
-- Default browser: `Lying.exe` registers itself under HKCU at every start (`launcher/default_windows.go`) and Windows opens links with `Lying.exe --open "<link>"`. Links come from any program, so keep `openArgs()` strict. Windows only lets the person pick the default, so `--default` opens its settings page; don't try to get around that.
 - `test/setup.sh release|beta` prepares both test folders in /tmp. `.github/workflows/test.yml` runs the tests on current and upcoming Firefox on every push and twice a week. If beta fails, fix the design before that version reaches the owner.
 - Measured and not worth adding: turning off newtab, screenshots, thumbnails or shrinking caches saves no idle memory. The cleanup 20 s after startup saves about 50 MB.
 - Speed: don't turn off Firefox's early connecting, lookups or process preparation again to save memory. `pickDns()` picks the fastest encrypted lookup service on the owner's PC, and Customize has "Copy speed report" for finding slow spots.
 - Update signing was considered and left out on purpose (single user); the owner's GitHub account is what protects updates.
 - `lying/roblox/` is a built-in extension for roblox.com (built-in, so it needs no Mozilla signature). The tab is made see-through by `seeThroughTab()`, so the window's own background shows; the extension only styles and animates. Roblox renames classes often: prefer finding things by link or looks over names. Logged-in pages were only tested with a mock.
+- **No programs of our own.** Windows Defender blocked the old `Lying.exe` (it copied Firefox passwords and swapped files, like a stealer). Everything now runs inside Mozilla's signed firefox.exe: shortcuts, the default-browser entries (`registerBrowser()`), and updates (`unpackUpdate()` stages `firefox/lying-new`, `mozilla.cfg` swaps it in at the next start). Updates may only contain Lying's own files; never add an .exe. The old importer is in git history before 3.5.
+- Links are opened with `firefox.exe -profile <data> -url "%1"`. Firefox's stricter `-osint` can't be combined with `-profile`.
+- In Wine, any Firefox that has played a video never finishes closing (plain Firefox too). Test closing and restarting there with `"lying.look": "{\"motion\":false}"`.

@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Lying for Roblox",
   "description": "Gives Roblox your Lying background and the effects from lying.info.",
-  "version": "3.4",
+  "version": "3.5",
   "browser_specific_settings": { "gecko": { "id": "roblox@lying" } },
   "icons": { "128": "icon.png" },
   "permissions": ["https://www.roblox.com/*", "https://web.roblox.com/*"],
