@@ -4,6 +4,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   CustomizableUI: "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
+  NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   LightweightThemeManager: "resource://gre/modules/LightweightThemeManager.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
@@ -11,7 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setInterval: "resource://gre/modules/Timer.sys.mjs",
 });
 const UPDATES = "https://raw.githubusercontent.com/4k1v1lol-alt/lying-browser/main/updates/";
-const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org";
+const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org", APP_ID = "Lying.Browser";
 
 export const PRESETS = {
   Blossom: { bg: "#0b0b0c", text: "#f4f4f4", accent: "#ffffff", wall: "blossom", dim: 42 },
@@ -272,15 +273,37 @@ export const Lying = {
     await (await lazy.AddonManager.getAddonByID(DEFAULT_THEME))?.enable(); // keep the Lying look
   },
 
-  // Own icon and own taskbar button on Windows, separate from a normal Firefox
-  async brandWindow(win) {
+  // Own icon and own taskbar button on Windows. Runs before a window is shown, and without waiting
+  // for anything, or Firefox's icon would flash first.
+  icon: null,
+  brandWindow(win) {
     if (Services.appinfo.OS !== "WINNT") return;
     try {
-      Cc["@mozilla.org/windows-taskbar;1"].getService(Ci.nsIWinTaskbar).setGroupIdForWindow(win, "Lying.Browser");
-      const blob = await (await win.fetch("chrome://lying-brand/content/256.png")).arrayBuffer();
-      const img = Cc["@mozilla.org/image/tools;1"].getService(Ci.imgITools).decodeImageFromArrayBuffer(blob, "image/png");
-      Cc["@mozilla.org/windows-ui-utils;1"].getService(Ci.nsIWindowsUIUtils).setWindowIcon(win, img, img);
+      Cc["@mozilla.org/windows-taskbar;1"].getService(Ci.nsIWinTaskbar).setGroupIdForWindow(win, APP_ID);
+      this.icon ||= this.readIcon();
+      Cc["@mozilla.org/windows-ui-utils;1"].getService(Ci.nsIWindowsUIUtils).setWindowIcon(win, this.icon, this.icon);
     } catch (e) { console.error("Lying icon", e); }
+  },
+  readIcon() {
+    const s = lazy.NetUtil.newChannel({ uri: "chrome://lying-brand/content/256.png", loadUsingSystemPrincipal: true }).open();
+    const b = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
+    b.setInputStream(s);
+    const data = new ArrayBuffer(s.available());
+    b.readArrayBuffer(data.byteLength, data);
+    b.close();
+    return Cc["@mozilla.org/image/tools;1"].getService(Ci.imgITools).decodeImageFromArrayBuffer(data, "image/png");
+  },
+  // A Start menu entry with the same id as our windows: Windows takes the name, the icon and what to
+  // open for a pinned button from it. Made again if the Lying folder moves.
+  async startMenu() {
+    if (Services.appinfo.OS !== "WINNT") return;
+    const exe = Services.dirsvc.get("GreD", Ci.nsIFile).parent, link = Services.dirsvc.get("Progs", Ci.nsIFile);
+    exe.append("Lying.exe");
+    link.append("Lying.lnk");
+    if (!exe.exists() || (link.exists() && Services.prefs.getStringPref("lying.shortcut", "") === exe.path)) return;
+    if (link.exists()) link.remove(false);
+    await Cc["@mozilla.org/browser/shell-service;1"].getService(Ci.nsIWindowsShellService).createShortcut(exe, [], "Lying", exe, 0, APP_ID, "Programs", "Lying.lnk");
+    Services.prefs.setStringPref("lying.shortcut", exe.path);
   },
 
   start() {
@@ -297,6 +320,7 @@ export const Lying = {
       } else if (topic === "browser-window-before-show") {
         const u = subject.windowUtils;
         u.loadSheetUsingURIString("chrome://lying/content/chrome.css", u.USER_SHEET);
+        this.brandWindow(subject);
         this.applyWindow(subject);
       } else if (topic === "final-ui-startup") {
         lazy.AboutNewTab.newTabURL = HOME;
@@ -310,6 +334,7 @@ export const Lying = {
         }
         this.apply();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
+        this.startMenu().catch(e => console.error("Lying shortcut", e));
         this.onlyDuckDuckGo().catch(e => console.error("Lying search", e));
         lazy.AddonManager.addAddonListener({ onEnabled: a => a.type === "theme" && again() });
         lazy.setInterval(() => this.sleepTabs(), 60000);

@@ -1,5 +1,5 @@
 {
-  "version": "2.5",
-  "sha256": "f0e3b37b769d75cf0f902b55cda8eb13eb49fae645af5c3d00a793ceed33ba90",
-  "notes": "Updates can find Lying anywhere on your computer."
+  "version": "2.6",
+  "sha256": "6395b63f9ceeb99e4a9a5afc942f9fb3bff1bfc4ee6cbf74a224cf802fc1360b",
+  "notes": "No more Firefox logo while Lying starts, and a Start menu entry."
 }
