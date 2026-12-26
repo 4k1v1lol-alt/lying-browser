@@ -1,5 +1,5 @@
 {
-  "version": "3.2",
-  "sha256": "0e2d9dc3942d8f260f744a5d95c9c12283f08ebf46ea04a9773a18ae721b5243",
-  "notes": "Removed the pop-out button on videos."
+  "version": "3.3",
+  "sha256": "5ad7b085b95ea07904a0cee02266e1200549357f6f135ff01a6b7e82c58d2ec5",
+  "notes": "Text on the new tab page can't be highlighted anymore."
 }
