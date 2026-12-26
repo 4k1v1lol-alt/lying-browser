@@ -9,17 +9,13 @@ const el = (tag, props = {}, ...kids) => {
 const same = (a, b) => ["bg", "text", "accent", "wall"].every(k => a[k] === b[k]);
 let clock;
 
-// Line the picture up with the one behind the toolbar, so the window is one scene.
-function align() {
-  const box = window.browsingContext.embedderElement?.getBoundingClientRect(), W = chrome.innerWidth, H = chrome.innerHeight;
-  if (!box || !img.naturalWidth) return;
-  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
-  document.body.style.backgroundSize = `auto, ${w}px ${h}px`;
-  document.body.style.backgroundPosition = `0 0, ${(W - w) / 2 - box.left}px ${(H - h) / 2 - box.top}px`;
+// See-through page: the picture or video behind the whole window shows here too.
+function seeThrough() {
+  const on = Lying.themed(), b = window.browsingContext.embedderElement;
+  b?.toggleAttribute("transparent", on);
+  document.documentElement.toggleAttribute("see-through", on);
+  Lying.play(chrome);
 }
-const img = new Image();
-img.onload = align;
-addEventListener("resize", align);
 
 function tick() { $("title").textContent = Lying.look.clock ? new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : Lying.look.title; }
 function drawUpdate() {
@@ -35,9 +31,7 @@ function draw() {
   drawUpdate();
   const l = Lying.look;
   for (const [k, v] of Object.entries(Lying.vars())) document.documentElement.style.setProperty(k, v);
-  const u = Lying.wallUrl();
-  if (u && img.src !== u) img.src = u;
-  align(); tick();
+  seeThrough(); tick();
   clearInterval(clock); if (l.clock) clock = setInterval(tick, 5000);
   $("links").hidden = !l.showLinks;
   $("links").replaceChildren(...l.links.map(k => el("a", { href: k.url, title: k.url }, el("img", { src: "page-icon:" + k.url, alt: "" }), el("span", { textContent: k.name }))));
@@ -75,7 +69,7 @@ const pick = (n, now, opts, fn, note) => row(n, el("select", { onchange: e => fn
 function chooseImage() {
   const fp = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
   fp.init(window.browsingContext, "Choose a background", Ci.nsIFilePicker.modeOpen);
-  fp.appendFilters(Ci.nsIFilePicker.filterImages);
+  fp.appendFilter("Pictures, GIFs and videos", "*.jpg; *.jpeg; *.png; *.webp; *.avif; *.gif; *.bmp; *.mp4; *.webm; *.m4v; *.mov; *.ogv");
   fp.open(r => { if (r === Ci.nsIFilePicker.returnOK) Lying.useImage(fp.file.path); });
 }
 function saveLinks() { set("links", [...document.querySelectorAll(".link")].map(d => { const [n, u] = d.querySelectorAll("input"); let url = u.value.trim(); if (url && !/^https?:/i.test(url)) url = "https://" + url; return { name: n.value || url, url }; })); }
@@ -94,6 +88,7 @@ function drawer() {
     el("h3", { textContent: "Picture" }),
     el("div", { className: "wrap" }, btn("Choose my own", chooseImage), btn("Blossom", () => { set("wall", "blossom"); }), btn("None", () => { set("wall", "none"); })),
     ...(l.wall === "none" ? [] : [range("dim", "Darken it", 90)]),
+    ...(l.wall === "blossom" || Lying.videoUrl() ? [check("Make it move", l.motion, v => set("motion", v), "Only plays on the home page")] : []),
     el("h3", { textContent: "Shape" }),
     seg("Tabs", l.tabs, [["pill", "Pill"], ["block", "Block"], ["line", "Line"]], v => set("tabs", v)),
     seg("Tab position", side, [[false, "Top"], [true, "Side"]], v => { P.setBoolPref("sidebar.revamp", v); P.setBoolPref("sidebar.verticalTabs", v); }),
@@ -131,6 +126,7 @@ $("open").onclick = openDrawer;
 $("update").onclick = update;
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
 Lying.listeners.add(draw);
-addEventListener("pagehide", () => Lying.listeners.delete(draw));
+addEventListener("pagehide", () => { Lying.listeners.delete(draw); Lying.play(chrome); });
+addEventListener("pageshow", seeThrough);
 if (location.hash === "#customize") openDrawer();
 draw();

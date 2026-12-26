@@ -11,3 +11,5 @@
   - `node test/import-test.js <plain firefox> <copy with Lying> <linux build of launcher> <darkreader.xpi> <ublock.xpi>` for the importer
 - The base is regular Firefox, not ESR: an older base can't read site data imported from the owner's Firefox.
 - In `home.js`, load `lying.sys.mjs` with `ChromeUtils.importESModule`; a normal `import` gets a separate copy.
+- The moving background is one `<video>` behind the whole browser window (`backdrop()` in `lying.sys.mjs`). The home page is see-through; the video pauses whenever another page is showing.
+- Opening `Lying.exe` from an extracted update zip installs it into the Lying folder it finds nearby (`launcher/install.go`).

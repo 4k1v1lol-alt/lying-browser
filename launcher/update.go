@@ -72,6 +72,11 @@ func applyUpdate(dir, data string) error {
 			return fmt.Errorf("The update is missing %s", p)
 		}
 	}
+	return swapIn(fresh, old, dir)
+}
+
+// swapIn moves the current files to old and the fresh ones into dir, or leaves dir as it was.
+func swapIn(fresh, old, dir string) error {
 	type move struct{ from, to string }
 	var done []move
 	mv := func(a, b string) error {

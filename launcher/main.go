@@ -19,6 +19,10 @@ func main() {
 	dir := filepath.Dir(exe)
 	fox := filepath.Join(dir, "firefox", foxExe)
 	if _, err := os.Stat(fox); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "firefox", "lying", "version.txt")); err == nil {
+			installFrom(dir)
+			return
+		}
 		fail("Can't find the firefox folder. Extract the whole zip first, then open Lying.exe from the extracted folder.")
 	}
 	data := filepath.Join(dir, "data")

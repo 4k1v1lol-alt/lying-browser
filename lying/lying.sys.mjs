@@ -24,7 +24,7 @@ export const PRESETS = {
 };
 export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
 export const DEFAULTS = {
-  ...PRESETS.Blossom, wallFile: "", font: "Klee", tabs: "pill", round: 12, center: true,
+  ...PRESETS.Blossom, wallFile: "", motion: true, font: "Klee", tabs: "pill", round: 12, center: true,
   title: "lying", clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
   css: "",
 };
@@ -32,6 +32,7 @@ const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const [x, y] = [rgb(a), rgb(b)]; return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(", ")})`; };
 const alpha = (h, a) => `rgba(${rgb(h).join(", ")}, ${a})`;
 const isDark = h => { const [r, g, b] = rgb(h); return 0.2125 * r + 0.7154 * g + 0.0721 * b < 128; };
+const VIDEO = /\.(mp4|webm|m4v|mov|ogv)$/i;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export const Lying = {
@@ -59,7 +60,13 @@ export const Lying = {
   wallUrl() {
     const l = this.look;
     if (l.wall === "blossom") return "chrome://lying/content/blossom.jpg";
-    if (l.wall === "file" && l.wallFile) return PathUtils.toFileURI(PathUtils.join(PathUtils.profileDir, l.wallFile));
+    if (l.wall === "file" && l.wallFile && !VIDEO.test(l.wallFile)) return PathUtils.toFileURI(PathUtils.join(PathUtils.profileDir, l.wallFile));
+    return "";
+  },
+  videoUrl() {
+    const l = this.look;
+    if (l.wall === "blossom" && l.motion) return "chrome://lying/content/blossom.webm";
+    if (l.wall === "file" && VIDEO.test(l.wallFile)) return PathUtils.toFileURI(PathUtils.join(PathUtils.profileDir, l.wallFile));
     return "";
   },
   async useImage(path) {
@@ -70,12 +77,13 @@ export const Lying = {
     if (old) await IOUtils.remove(PathUtils.join(PathUtils.profileDir, old), { ignoreAbsent: true });
   },
   vars() {
-    const l = this.look, url = this.wallUrl(), dark = isDark(l.bg);
+    const l = this.look, still = this.wallUrl(), url = still || this.videoUrl(), dark = isDark(l.bg);
     return {
       "--ly-bg": l.bg, "--ly-text": l.text, "--ly-accent": l.accent, "--ly-on-accent": isDark(l.accent) ? "#ffffff" : "#0b0b0c",
       "--ly-soft": alpha(l.text, 0.68), "--ly-line": alpha(l.text, 0.16), "--ly-hover": alpha(l.text, 0.1), "--ly-on": alpha(l.text, 0.17),
       "--ly-panel": mix(l.bg, dark ? "#ffffff" : "#ffffff", dark ? 0.06 : 0.45), "--ly-glass": alpha(l.bg, url ? 0.55 : 0.0), "--ly-field": url ? alpha(l.bg, 0.5) : alpha(l.text, 0.08),
-      "--ly-wall": url ? `linear-gradient(${alpha(l.bg, l.dim / 100)}, ${alpha(l.bg, l.dim / 100)}), url("${url}")` : "none",
+      "--ly-dim": alpha(l.bg, l.dim / 100),
+      "--ly-wall": still ? `linear-gradient(${alpha(l.bg, l.dim / 100)}, ${alpha(l.bg, l.dim / 100)}), url("${still}")` : "none",
       "--ly-round": `${l.round}px`, "--ly-font": FONTS[l.font] ? `"Lying ${l.font}", system-ui` : "system-ui",
       "color-scheme": dark ? "dark" : "light",
     };
@@ -108,7 +116,8 @@ export const Lying = {
     root.toggleAttribute("lying", on);
     root.setAttribute("ly-tabs", l.tabs);
     root.toggleAttribute("ly-center", l.center);
-    root.toggleAttribute("ly-wall", on && !!this.wallUrl());
+    root.toggleAttribute("ly-wall", on && !!(this.wallUrl() || this.videoUrl()));
+    this.backdrop(win);
     const css = l.css ? "data:text/css;charset=utf-8," + encodeURIComponent(l.css) : "";
     if (win._lyCss !== css) {
       const u = win.windowUtils;
@@ -117,6 +126,38 @@ export const Lying = {
       win._lyCss = css;
     }
   },
+  // ---- moving background: one video behind the whole window, playing only while the home page shows ----
+  backdrop(win) {
+    const url = this.themed() ? this.videoUrl() : "", doc = win.document;
+    let back = doc.getElementById("lying-back");
+    if (!url) return void back?.remove();
+    if (!back) {
+      back = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+      back.id = "lying-back";
+      doc.body.prepend(back);
+      if (!win._lyPlay) {
+        win._lyPlay = () => this.play(win);
+        win.gBrowser?.tabContainer.addEventListener("TabSelect", win._lyPlay);
+        for (const e of ["TabSelect", "sizemodechange", "occlusionstatechange"]) win.addEventListener(e, win._lyPlay);
+      }
+    }
+    if (back.dataset.url !== url) {
+      const v = doc.createElementNS("http://www.w3.org/1999/xhtml", "video");
+      Object.assign(v, { muted: true, loop: true, preload: "auto", disableRemotePlayback: true, src: url });
+      v.addEventListener("loadeddata", () => v.setAttribute("ready", ""), { once: true });
+      back.replaceChildren(v);
+      back.dataset.url = url;
+    }
+    this.play(win);
+  },
+  play(win) {
+    const v = win.document.querySelector("#lying-back > video");
+    if (!v) return;
+    const b = win.gBrowser?.selectedBrowser;
+    if (this.look.motion && b?.currentURI?.spec.startsWith(HOME) && win.windowState !== win.STATE_MINIMIZED && !win.isFullyOccluded) v.play().catch(() => {});
+    else v.pause();
+  },
+
   *windows() { for (const w of Services.wm.getEnumerator("navigator:browser")) if (w.gBrowser && !w.closed) yield w; },
   apply() {
     this.read();
