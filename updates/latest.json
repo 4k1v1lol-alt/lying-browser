@@ -1,5 +1,5 @@
 {
-  "version": "2.8",
-  "sha256": "5383238f048d61eae230b1b0ae0bea49d7b8419dd53e638e117c3843665ddc28",
-  "notes": "Lying can be your default browser."
+  "version": "2.9",
+  "sha256": "f612a231934eb9df5ebad22a8b1918aa3ea2b2cf355b1f5d8fb84c6de7880388",
+  "notes": "Safer, less memory, saves power, and warns you if security updates stop."
 }

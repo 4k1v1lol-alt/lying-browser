@@ -16,6 +16,7 @@ h1{font-family:var(--ly-title-font);font-weight:400;font-size:clamp(64px,10vw,12
 #corner{position:fixed;left:20px;bottom:18px;display:flex;gap:8px}
 #corner button{height:38px;padding:0 15px;background:color-mix(in srgb,var(--ly-bg) 48%,transparent);border:1px solid var(--ly-line);border-radius:var(--ly-round)}
 #corner button:hover{border-color:var(--ly-soft)}
+#corner #engine{background:#b3261e;color:#fff}
 #corner #update{background:var(--ly-accent);color:var(--ly-on-accent)}
 [see-through],[see-through] body{background:none}
 /* falling petals */

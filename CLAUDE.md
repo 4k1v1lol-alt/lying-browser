@@ -17,3 +17,6 @@
 - The real Windows build also runs in Wine with the `MOZ_DISABLE_*_SANDBOX=1` variables set and `gfx.webrender.software` on, which is enough to check windows and icons.
 - `brandWindow()` must stay synchronous and run before a window is shown, or Firefox's icon flashes.
 - Default browser: `Lying.exe` registers itself under HKCU at every start (`launcher/default_windows.go`) and Windows opens links with `Lying.exe --open "<link>"`. Links come from any program, so keep `openArgs()` strict. Windows only lets the person pick the default, so `--default` opens its settings page; don't try to get around that.
+- `test/setup.sh release|beta` prepares both test folders in /tmp. `.github/workflows/test.yml` runs the tests on current and upcoming Firefox on every push and twice a week. If beta fails, fix the design before that version reaches the owner.
+- Measured and not worth adding: turning off newtab, screenshots, thumbnails or shrinking caches saves no idle memory. The cleanup 20 s after startup saves about 50 MB.
+- Update signing was considered and left out on purpose (single user); the owner's GitHub account is what protects updates.

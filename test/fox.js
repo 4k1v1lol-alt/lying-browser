@@ -5,11 +5,12 @@ exports.launch = async (dir, { profile, prefs = {}, env = {} } = {}) => {
   profile ||= fs.mkdtempSync(path.join(os.tmpdir(), 'fox-')); const port = nextPort++;
   const all = { 'marionette.port': port, ...prefs };
   fs.writeFileSync(path.join(profile, 'user.js'), Object.entries(all).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
-  const e = { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', HOME: profile, TZ: 'America/New_York', ...env };
+  const e = { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', ...(dir.startsWith('wine:') ? {} : { HOME: profile }), TZ: 'America/New_York', ...env };
   for (const k of Object.keys(e)) if (/_proxy$/i.test(k)) delete e[k];
-  let log = ''; const p = spawn(path.join(dir, 'firefox'), ['--marionette', '--remote-allow-system-access', '-profile', profile, '-no-remote'], { env: e });
+  let log = ''; const wine = dir.startsWith('wine:'); // e.g. wine:C:\\L\\firefox runs the Windows build
+  const p = spawn(wine ? 'wine' : path.join(dir, 'firefox'), [...(wine ? [dir.slice(5) + '\\firefox.exe'] : []), '--marionette', '--remote-allow-system-access', '-profile', wine ? 'Z:' + profile.replaceAll('/', '\\') : profile, '-no-remote'], { env: e });
   p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d);
-  let s; for (let i = 0; i < 150 && !s; i++) { s = await new Promise(r => { const c = net.connect(port, '127.0.0.1', () => r(c)); c.on('error', () => r(null)); }); if (!s) await new Promise(r => setTimeout(r, 200)); }
+  let s; for (let i = 0; i < 250 && !s; i++) { s = await new Promise(r => { const c = net.connect(port, '127.0.0.1', () => r(c)); c.on('error', () => r(null)); }); if (!s) await new Promise(r => setTimeout(r, 200)); }
   if (!s) { p.kill(); throw Error('no connection\n' + log); }
   let buf = Buffer.alloc(0), id = 0; const wait = new Map();
   s.on('error', () => {});

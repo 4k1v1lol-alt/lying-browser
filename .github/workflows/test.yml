@@ -1,0 +1,23 @@
+name: Test with current and upcoming Firefox
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: "23 14 * * 2,5" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { firefox: [release, beta] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: launcher/go.mod, cache-dependency-path: launcher/go.sum }
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libxtst6
+      - run: test/setup.sh ${{ matrix.firefox }}
+      - run: cd launcher && go test ./...
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/test.js /tmp/lying-${{ matrix.firefox }}
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/power-test.js /tmp/lying-${{ matrix.firefox }}
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/update-test.js /tmp/ff-${{ matrix.firefox }}

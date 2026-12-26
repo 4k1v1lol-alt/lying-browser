@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setInterval: "resource://gre/modules/Timer.sys.mjs",
 });
 const UPDATES = "https://raw.githubusercontent.com/4k1v1lol-alt/lying-browser/main/updates/";
+const ENGINE = "https://product-details.mozilla.org/1.0/firefox_versions.json", DAY = 86400000;
 const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org", APP_ID = "Lying.Browser";
 
 export const PRESETS = {
@@ -26,7 +27,7 @@ export const PRESETS = {
 };
 export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
 export const DEFAULTS = {
-  ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, center: true,
+  ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, savePower: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, center: true,
   title: "lying", clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
   css: "",
 };
@@ -141,7 +142,7 @@ export const Lying = {
       if (!win._lyPlay) {
         win._lyPlay = () => this.play(win);
         win.gBrowser?.tabContainer.addEventListener("TabSelect", win._lyPlay);
-        for (const e of ["sizemodechange", "occlusionstatechange", "MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited"]) win.addEventListener(e, win._lyPlay);
+        for (const e of ["activate", "deactivate", "sizemodechange", "occlusionstatechange", "MozDOMFullscreen:Entered", "MozDOMFullscreen:Exited"]) win.addEventListener(e, win._lyPlay);
       }
     }
     if (back.dataset.url !== url) {
@@ -153,12 +154,22 @@ export const Lying = {
     }
     this.play(win);
   },
+  onBattery: false,
+  async watchBattery(win) {
+    const b = await win.navigator.getBattery?.();
+    if (!b) return;
+    const look = () => { this.onBattery = !b.charging; for (const w of this.windows()) this.play(w); };
+    b.addEventListener("chargingchange", look);
+    this.battery = b;
+    look();
+  },
   play(win) {
     const v = win.document.querySelector("#lying-back > video");
     if (!v) return;
-    const l = this.look, home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
+    const l = this.look, saving = l.savePower && (this.onBattery || Services.focus.activeWindow === null); // on battery, or in another app
+    const home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
     const hidden = win.windowState === win.STATE_MINIMIZED || win.isFullyOccluded || win.document.documentElement.hasAttribute("inDOMFullscreen"); // a full-screen video covers it
-    if (l.motion && (home || l.everywhere) && !hidden) v.play().catch(() => {});
+    if (l.motion && (home || l.everywhere) && !hidden && !saving) v.play().catch(() => {});
     else v.pause();
   },
 
@@ -226,6 +237,28 @@ export const Lying = {
       this.update = Services.vc.compare(u.version, this.version) > 0 ? { version: u.version, sha256: u.sha256, notes: String(u.notes || "").slice(0, 500) } : null;
       this.say(this.update ? "" : "You have the newest version.");
     } catch (e) { console.warn("Lying update check", e); this.say("Couldn't check for updates."); }
+  },
+  // ---- Firefox underneath updates itself; speak up if that ever stops ----
+  engine: { mine: Services.appinfo.version, latest: "", behind: false },
+  async checkEngine(now = Date.now()) {
+    try {
+      const r = await fetch(Services.prefs.getStringPref("lying.engineUrl", ENGINE), { cache: "no-store", credentials: "omit" });
+      const latest = (await r.json()).LATEST_FIREFOX_VERSION;
+      if (!/^\d+(\.\d+){1,3}$/.test(latest)) throw new Error("bad version");
+      this.engine.latest = latest;
+      if (Services.vc.compare(latest, this.engine.mine) <= 0) { Services.prefs.clearUserPref("lying.engineBehindSince"); this.engine.behind = false; }
+      else {
+        let since = Services.prefs.getIntPref("lying.engineBehindSince", 0);
+        if (!since) Services.prefs.setIntPref("lying.engineBehindSince", since = Math.floor(now / 1000));
+        this.engine.behind = now - since * 1000 > 3 * DAY; // give the automatic update a few days first
+      }
+    } catch (e) { console.warn("Lying engine check", e); }
+    this.say(this.updateState);
+  },
+  // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
+  blendIn(on) {
+    if (on) { Services.prefs.setBoolPref("privacy.resistFingerprinting", true); Services.prefs.setBoolPref("webgl.disabled", true); Services.prefs.setIntPref("network.http.referer.XOriginPolicy", 1); }
+    else for (const p of ["privacy.resistFingerprinting", "webgl.disabled", "network.http.referer.XOriginPolicy"]) Services.prefs.clearUserPref(p);
   },
   async installUpdate(win) {
     const u = this.update;
@@ -361,6 +394,10 @@ export const Lying = {
         lazy.setInterval(() => this.sleepTabs(), 60000);
         lazy.setTimeout(() => this.checkUpdate(), 5000);
         lazy.setInterval(() => this.checkUpdate(), 6 * 3600000);
+        lazy.setTimeout(() => this.checkEngine(), 8000);
+        lazy.setInterval(() => this.checkEngine(), DAY / 2);
+        lazy.setTimeout(() => this.giveBackMemory(), 20000); // starting up leaves a lot lying around
+        for (const w of this.windows()) { this.watchBattery(w).catch(e => console.error("Lying battery", e)); break; }
       }
     };
     Services.ww.registerNotification({ observe: this._obs });

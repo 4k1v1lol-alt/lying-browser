@@ -22,6 +22,10 @@ function drawUpdate() {
   const u = Lying.update;
   $("update").hidden = !u;
   if (u) { $("update").textContent = Lying.updateState || `Update to ${u.version}`; $("update").title = u.notes; }
+  const e = Lying.engine;
+  $("engine").hidden = !e.behind;
+  $("engine").title = `Firefox ${e.latest} is out and Lying is still on ${e.mine}`;
+  if ($("engine-status")) $("engine-status").textContent = `Built on Firefox ${e.mine}` + (!e.latest ? "" : e.latest === e.mine || !e.behind && Services.vc.compare(e.latest, e.mine) <= 0 ? ", which is up to date." : `. ${e.latest} is out and should install by itself.`);
   const s = $("update-status");
   if (s) s.textContent = Lying.updateState || (u ? `Version ${u.version} is ready. ${u.notes}` : "");
   if ($("update-button")) $("update-button").textContent = u ? "Update now" : "Check for updates";
@@ -88,7 +92,7 @@ function drawer() {
     el("h3", { textContent: "Picture" }),
     el("div", { className: "wrap" }, btn("Choose my own", chooseImage), btn("Blossom", () => { set("wall", "blossom"); }), btn("None", () => { set("wall", "none"); })),
     ...(l.wall === "none" ? [] : [range("dim", "Darken it", 90)]),
-    ...(l.wall === "blossom" || Lying.videoUrl() ? [check("Make it move", l.motion, v => { set("motion", v); drawer(); }), ...(l.motion ? [check("Keep moving on websites", l.everywhere, v => set("everywhere", v), "Turn off to use less power")] : [])] : []),
+    ...(l.wall === "blossom" || Lying.videoUrl() ? [check("Make it move", l.motion, v => { set("motion", v); drawer(); }), ...(l.motion ? [check("Keep moving on websites", l.everywhere, v => set("everywhere", v)), check("Save power", l.savePower, v => set("savePower", v), "Stops moving on battery or while you're in another app")] : [])] : []),
     el("h3", { textContent: "Shape" }),
     seg("Tabs", l.tabs, [["pill", "Pill"], ["block", "Block"], ["line", "Line"]], v => set("tabs", v)),
     seg("Tab position", side, [[false, "Top"], [true, "Side"]], v => { P.setBoolPref("sidebar.revamp", v); P.setBoolPref("sidebar.verticalTabs", v); }),
@@ -108,11 +112,13 @@ function drawer() {
     el("h3", { textContent: "Privacy and memory" }),
     check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
+    check("Harder to recognize", P.getBoolPref("privacy.resistFingerprinting", false), v => Lying.blendIn(v), "Sites can't tell your PC apart as easily. Can break some sites, games and maps"),
     pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 5), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
     el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault(window))]), btn("Bring over my Firefox data", () => Lying.importFirefox(window)), btn("All settings", () => chrome.openPreferences())),
     el("h3", { textContent: "Updates" }),
     el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
     el("p", { className: "foot", id: "update-status", role: "status" }),
+    el("div", { className: "r" }, el("span", {}, el("small", { id: "engine-status" })), btn("Check", () => chrome.openAboutDialog())),
     el("h3", { textContent: "Share or go deeper" }),
     el("div", { className: "wrap" }, copy, btn("Paste a look", () => { paste.hidden = false; paste.focus(); }), btn("Reset the look", () => { Lying.reset(); drawer(); })), paste,
     el("p", { className: "foot", textContent: "Your own CSS for the browser window:" }),
@@ -125,6 +131,7 @@ function closeDrawer() { $("drawer").hidden = true; $("open").hidden = false; }
 window.openDrawer = openDrawer;
 $("open").onclick = openDrawer;
 $("update").onclick = update;
+$("engine").onclick = () => chrome.openAboutDialog(); // checks for and installs Firefox updates
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
 Lying.listeners.add(draw);
 addEventListener("pagehide", () => { Lying.listeners.delete(draw); Lying.play(chrome); });
