@@ -27,21 +27,27 @@ export const Import = {
     for (const f of ["places.sqlite", "places.sqlite-wal", "cookies.sqlite", "prefs.js"]) t = Math.max(t, (await stat(join(p, f)))?.lastModified ?? 0);
     return t;
   },
-  async bookmarks(p) { // counted in a throwaway copy, so the original is never opened
+  // Counted in a throwaway copy, so the original is never opened. null = couldn't tell.
+  async count(p, file, sql) {
     const tmp = join(PathUtils.tempDir, `lying-count-${Date.now()}-${Math.floor(Math.random() * 1e6)}.sqlite`);
     let db;
     try {
-      await IOUtils.copy(join(p, "places.sqlite"), tmp);
-      if (await has(join(p, "places.sqlite-wal"))) await IOUtils.copy(join(p, "places.sqlite-wal"), tmp + "-wal");
+      await IOUtils.copy(join(p, file), tmp);
+      if (await has(join(p, file + "-wal"))) await IOUtils.copy(join(p, file + "-wal"), tmp + "-wal");
       db = await lazy.Sqlite.openConnection({ path: tmp });
-      return (await db.execute("SELECT count(*) FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id WHERE b.type = 1 AND substr(p.url, 1, 4) = 'http'"))[0].getResultByIndex(0);
-    } catch (e) { console.warn("Lying bookmark count", e); return null; }
+      return (await db.execute(sql))[0].getResultByIndex(0);
+    } catch (e) { console.warn("Lying count", file, e); return null; }
     finally { await db?.close(); for (const s of ["", "-wal", "-shm"]) await IOUtils.remove(tmp + s, { ignoreAbsent: true }).catch(() => {}); }
+  },
+  async passwords(p) {
+    const old = await IOUtils.readJSON(join(p, "logins.json")).then(j => j.logins?.length ?? 0).catch(() => 0);
+    const now = (await has(join(p, "logins.db"))) ? await this.count(p, "logins.db", "SELECT (SELECT count(*) FROM loginsL WHERE is_deleted = 0) + (SELECT count(*) FROM loginsM WHERE is_overridden = 0)") : 0;
+    return Math.max(old, now ?? 0);
   },
   async describe(path, kind) {
     if (path === profileDir || !(await has(join(path, "places.sqlite")))) return null;
-    const size = async f => (await stat(join(path, f)))?.size ?? 0;
-    return { path, kind, used: await this.lastUsed(path), bookmarks: await this.bookmarks(path), passwords: (await size("logins.json")) > 700 || (await size("logins.db-wal")) > 0 || (await size("logins.db")) > 300000 };
+    return { path, kind, used: await this.lastUsed(path), passwords: await this.passwords(path),
+      bookmarks: await this.count(path, "places.sqlite", "SELECT count(*) FROM moz_bookmarks b JOIN moz_places p ON b.fk = p.id WHERE b.type = 1 AND substr(p.url, 1, 4) = 'http'") };
   },
   // Every Firefox profile, and every older Lying folder on this computer
   async find() {
@@ -73,8 +79,9 @@ export const Import = {
       }
     }
     // Empty leftovers only get in the way when there's something real to pick
-    const all = [...found.values()], real = all.filter(d => d.bookmarks || d.passwords);
-    return (real.length ? real : all).sort((a, b) => b.used - a.used);
+    const all = [...found.values()], real = all.filter(d => d.bookmarks || d.passwords || d.bookmarks === null);
+    const much = d => (d.bookmarks ?? 0) + d.passwords;
+    return (real.length ? real : all).sort((a, b) => much(b) - much(a) || b.used - a.used);
   },
   // Nothing here yet? Then it's worth offering.
   async empty() {

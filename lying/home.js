@@ -141,13 +141,15 @@ async function bring() {
   const all = await Import.find(), err = el("p", { className: "err", role: "alert" });
   if (!all.length) return d.replaceChildren(title("Nothing found"), el("p", { textContent: "I couldn't find a Firefox or an older Lying folder on this computer." }), later);
   const NAMES = { firefox: "Your Firefox", lying: "An older Lying folder", bin: "A Lying folder in the Recycle Bin" };
-  d.replaceChildren(title("Bring over your stuff"), el("p", { textContent: "Bookmarks, passwords, add-ons, logins and history. Pick where from. It's only copied, so the original stays as it is, and it replaces what's in Lying now." }), err,
+  // Tell them if the last try was undone, and why
+  IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "import-error.txt")).then(e => { err.textContent = "The last try didn't work and was undone. Close every other Firefox and Lying window and try again. (" + e.trim() + ")"; }).catch(() => {});
+  d.replaceChildren(title("Bring over your stuff"), el("p", { textContent: "Bookmarks, passwords, add-ons, logins and history. Pick where from; the fullest one is at the top. It's only copied, so the original stays as it is, and it replaces what's in Lying now." }), err,
     ...all.slice(0, 12).map(s => el("button", { className: "src", type: "button", onclick: async () => {
       const bar = el("progress", {}), note = el("p", { textContent: "Please leave Lying open. It restarts by itself when it's done." });
       const list = [...d.children]; d.replaceChildren(title("Copying..."), note, bar);
       try { await Import.bring(s, (n, of) => { bar.max = of; bar.value = n; }); title("Restarting..."); Import.restart(); }
       catch (e) { console.error("Lying import", e); d.replaceChildren(...list); err.textContent = e.message; }
-    } }, `${NAMES[s.kind]}, last used ${new Date(s.used).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, el("small", { textContent: `${[s.bookmarks === 1 ? "1 bookmark" : s.bookmarks ? `${s.bookmarks} bookmarks` : "", s.passwords ? "saved passwords" : ""].filter(Boolean).join(" and ") || "Nothing saved"}. ${s.path}` }))), later);
+    } }, `${NAMES[s.kind]}, last used ${new Date(s.used).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, el("small", { textContent: `${s.bookmarks === null ? "Bookmarks: couldn't check" : `Bookmarks: ${s.bookmarks}`}, saved passwords: ${s.passwords}. ${s.path}` }))), later);
 }
 window.bringData = bring;
 if (!P.getBoolPref("lying.importOffered", false)) Import.empty().then(e => (e ? bring() : P.setBoolPref("lying.importOffered", true)));

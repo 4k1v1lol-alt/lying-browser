@@ -1,5 +1,5 @@
 {
-  "version": "3.6",
-  "sha256": "bcdccc397a42820f7127f92c877f058f273de03ce5f83303258514cfe261e74d",
-  "notes": "Bring over your bookmarks, passwords and add-ons from Firefox or an older Lying."
+  "version": "3.7",
+  "sha256": "90ff475dde719ea7d8467ce6f2cca982de18ad004717ac71a0bd5bbe9ddf9e1a",
+  "notes": "The bring-over list now shows real counts and hides empty saves."
 }
