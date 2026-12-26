@@ -4,6 +4,7 @@
 set -euo pipefail; cd "$(dirname "$0")"
 V="$1"; NOTES="$2"; [[ "$V" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "bad version"; exit 1; }
 printf '%s' "$V" > lying/version.txt
+sed -i 's/^  "version": ".*"/  "version": "'"$V"'"/' lying/roblox/manifest.json # so the browser picks up changes
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 (cd launcher; go vet .; go test .; [ -d node_modules ] || npm install --silent
  GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$T/raw.exe" .

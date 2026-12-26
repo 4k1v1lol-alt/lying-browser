@@ -21,3 +21,4 @@
 - Measured and not worth adding: turning off newtab, screenshots, thumbnails or shrinking caches saves no idle memory. The cleanup 20 s after startup saves about 50 MB.
 - Speed: don't turn off Firefox's early connecting, lookups or process preparation again to save memory. `pickDns()` picks the fastest encrypted lookup service on the owner's PC, and Customize has "Copy speed report" for finding slow spots.
 - Update signing was considered and left out on purpose (single user); the owner's GitHub account is what protects updates.
+- `lying/roblox/` is a built-in extension for roblox.com (built-in, so it needs no Mozilla signature). The tab is made see-through by `seeThroughTab()`, so the window's own background shows; the extension only styles and animates. Roblox renames classes often: prefer finding things by link or looks over names. Logged-in pages were only tested with a mock.

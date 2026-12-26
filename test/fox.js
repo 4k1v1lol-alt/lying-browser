@@ -1,12 +1,12 @@
 // Tiny remote control for Firefox (Marionette protocol). launch(dir, opts) -> { js, async, shot, quit, pid }
 const net = require('net'), { spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 let nextPort = 2900 + Math.floor(Math.random() * 3000);
-exports.launch = async (dir, { profile, prefs = {}, env = {} } = {}) => {
+exports.launch = async (dir, { profile, prefs = {}, env = {}, online = false } = {}) => {
   profile ||= fs.mkdtempSync(path.join(os.tmpdir(), 'fox-')); const port = nextPort++;
   const all = { 'marionette.port': port, ...prefs };
   fs.writeFileSync(path.join(profile, 'user.js'), Object.entries(all).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
   const e = { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', ...(dir.startsWith('wine:') ? {} : { HOME: profile }), TZ: 'America/New_York', ...env };
-  for (const k of Object.keys(e)) if (/_proxy$/i.test(k)) delete e[k];
+  for (const k of Object.keys(e)) if (!online && /_proxy$/i.test(k)) delete e[k];
   let log = ''; const wine = dir.startsWith('wine:'); // e.g. wine:C:\\L\\firefox runs the Windows build
   const p = spawn(wine ? 'wine' : path.join(dir, 'firefox'), [...(wine ? [dir.slice(5) + '\\firefox.exe'] : []), '--marionette', '--remote-allow-system-access', '-profile', wine ? 'Z:' + profile.replaceAll('/', '\\') : profile, '-no-remote'], { env: e });
   p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d);

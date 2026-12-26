@@ -155,6 +155,23 @@ export const Lying = {
     }
     this.play(win);
   },
+  // ---- Roblox: the page is see-through so this same background shows; lying/roblox does the rest ----
+  onRoblox(b) { return Services.prefs.getBoolPref("lying.roblox", true) && /^https:\/\/(www|web)\.roblox\.com(:\d+)?\//.test(b?.currentURI?.spec ?? ""); },
+  robloxLook() {
+    const l = this.look, P = Services.prefs;
+    return { on: P.getBoolPref("lying.roblox", true), effects: P.getBoolPref("lying.robloxEffects", true), seeThrough: this.themed(), dark: isDark(l.bg), picture: !!(this.wallUrl() || this.videoUrl()), bg: l.bg, text: l.text, accent: l.accent };
+  },
+  seeThroughTab(b) {
+    const on = this.onRoblox(b) && this.themed();
+    if (on || b._lyClear) { b.toggleAttribute("transparent", on); b._lyClear = on; }
+  },
+  watchRoblox(win) {
+    win.gBrowser.addTabsProgressListener({ onLocationChange: (b, progress) => { if (progress.isTopLevel) { this.seeThroughTab(b); this.play(win); } } });
+  },
+  async installRoblox() {
+    const { version } = await (await fetch("resource://lying-roblox/manifest.json")).json();
+    await lazy.AddonManager.maybeInstallBuiltinAddon("roblox@lying", version, "resource://lying-roblox/");
+  },
   onBattery: false,
   async watchBattery(win) {
     const b = await win.navigator.getBattery?.();
@@ -170,7 +187,7 @@ export const Lying = {
     const l = this.look, saving = l.savePower && (this.onBattery || Services.focus.activeWindow === null); // on battery, or in another app
     const home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
     const hidden = win.windowState === win.STATE_MINIMIZED || win.isFullyOccluded || win.document.documentElement.hasAttribute("inDOMFullscreen"); // a full-screen video covers it
-    if (l.motion && (home || l.everywhere) && !hidden && !saving) v.play().catch(() => {});
+    if (l.motion && (home || l.everywhere || this.onRoblox(win.gBrowser?.selectedBrowser)) && !hidden && !saving) v.play().catch(() => {});
     else v.pause();
   },
 
@@ -178,7 +195,7 @@ export const Lying = {
   apply() {
     this.read();
     this.applyTheme();
-    for (const w of this.windows()) this.applyWindow(w);
+    for (const w of this.windows()) { this.applyWindow(w); for (const b of w.gBrowser.browsers) this.seeThroughTab(b); }
     for (const f of this.listeners) try { f(); } catch { this.listeners.delete(f); }
   },
   openCustomize(win) {
@@ -296,6 +313,7 @@ export const Lying = {
   watchSpeed(win) {
     if (this.watched.has(win)) return;
     this.watched.add(win);
+    this.watchRoblox(win);
     const start = new WeakMap(), STOP = Ci.nsIWebProgressListener.STATE_STOP, START = Ci.nsIWebProgressListener.STATE_START, NET = Ci.nsIWebProgressListener.STATE_IS_NETWORK;
     win.gBrowser.addTabsProgressListener({ onStateChange: (b, progress, request, flags) => {
       if (!progress.isTopLevel || !(flags & NET)) return;
@@ -433,6 +451,7 @@ export const Lying = {
     const again = () => lazy.setTimeout(() => this.apply(), 0);
     Services.prefs.addObserver("lying.look", () => this.apply());
     Services.prefs.addObserver("extensions.activeThemeID", again);
+    for (const p of ["lying.roblox", "lying.robloxEffects"]) Services.prefs.addObserver(p, again);
     this._obs = (subject, topic) => {
       if (topic === "domwindowopened") {
         subject.addEventListener("load", () => { if (/^chrome:/.test(subject.location.href)) this.brandWindow(subject); }, { once: true });
@@ -454,6 +473,7 @@ export const Lying = {
         }
         this.apply();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
+        this.installRoblox().catch(e => console.error("Lying Roblox", e));
         this.startMenu().catch(e => console.error("Lying shortcut", e));
         this.onlyDuckDuckGo().catch(e => console.error("Lying search", e));
         lazy.AddonManager.addAddonListener({ onEnabled: a => a.type === "theme" && again() });

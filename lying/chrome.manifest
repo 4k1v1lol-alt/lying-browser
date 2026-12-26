@@ -1,4 +1,5 @@
 content lying ./
+resource lying-roblox ./roblox/
 content lying-brand ./brand/ contentaccessible=yes
 override chrome://branding/content/icon16.png chrome://lying-brand/content/logo.svg
 override chrome://branding/content/icon32.png chrome://lying-brand/content/logo.svg
@@ -35,3 +36,7 @@ override chrome://browser/skin/sidebar/firefox.svg chrome://lying-brand/content/
 override chrome://global/skin/illustrations/kit-concerned.svg chrome://lying-brand/content/logo.svg
 override chrome://global/skin/illustrations/kit-happy.svg chrome://lying-brand/content/logo.svg
 override chrome://newtab/content/data/content/assets/kit-in-circle.svg chrome://lying-brand/content/logo.svg
+override chrome://global/skin/illustrations/kit-confetti.svg chrome://lying-brand/content/logo.svg
+override chrome://global/skin/illustrations/kit-holding-lock.svg chrome://lying-brand/content/logo.svg
+override chrome://global/skin/illustrations/kit-in-circle.svg chrome://lying-brand/content/logo.svg
+override chrome://global/skin/illustrations/kit-sympathetic.svg chrome://lying-brand/content/logo.svg
