@@ -7,6 +7,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   LightweightThemeManager: "resource://gre/modules/LightweightThemeManager.sys.mjs",
+  ShellService: "moz-src:///browser/components/shell/ShellService.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
@@ -247,15 +248,32 @@ export const Lying = {
       if (this.runLauncher(win, "--restart")) this.say("Restarting...");
     } catch (e) { console.error("Lying update", e); this.updating = false; this.say("The update didn't download. Try again later."); }
   },
-  runLauncher(win, arg) {
+  runLauncher(win, arg, quit = true) {
     const exe = Services.dirsvc.get("GreD", Ci.nsIFile).parent;
     exe.append("Lying.exe");
     if (!exe.exists()) { Services.prompt.alert(win, "Lying", "Can't find Lying.exe next to the firefox folder."); return false; }
     const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
     p.init(exe);
     p.runw(false, [arg], 1);
-    Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+    if (quit) Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
     return true;
+  },
+  // ---- default browser: Windows' page for Lying, not Firefox's button, which would skip our data folder ----
+  makeDefault(win) { this.runLauncher(win ?? Services.wm.getMostRecentWindow("navigator:browser"), "--default", false); },
+  isDefault() {
+    if (Services.appinfo.OS !== "WINNT") return false;
+    const read = path => {
+      const k = Cc["@mozilla.org/windows-registry-key;1"].createInstance(Ci.nsIWindowsRegKey);
+      try { k.open(k.ROOT_KEY_CURRENT_USER, "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\" + path, k.ACCESS_READ); return k.readStringValue("ProgId"); } catch { return ""; } finally { k.close(); }
+    };
+    return (read("UserChoiceLatest\\ProgId") || read("UserChoice")) === "LyingHTML";
+  },
+  takeOverDefaultButton() {
+    if (Services.appinfo.OS !== "WINNT") return;
+    const s = lazy.ShellService;
+    s.setDefaultBrowser = s.setAsDefault = async () => this.makeDefault();
+    s.isDefaultBrowser = () => this.isDefault();
+    s.isDefaultBrowserAsync = async () => this.isDefault();
   },
   // Lying.exe does the copying, because the files can't be swapped while the browser is open.
   importFirefox(win) { this.runLauncher(win, "--import"); },
@@ -326,6 +344,7 @@ export const Lying = {
         this.applyWindow(subject);
       } else if (topic === "final-ui-startup") {
         lazy.AboutNewTab.newTabURL = HOME;
+        try { this.takeOverDefaultButton(); } catch (e) { console.error("Lying default", e); }
         try {
           lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
         } catch (e) { console.error("Lying button", e); }

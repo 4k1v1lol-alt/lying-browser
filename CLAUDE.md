@@ -16,3 +16,4 @@
 - Test `Lying.exe` itself with Wine (`apt-get update && apt-get install wine64 wine xdotool`) before releasing launcher changes. Run it with `env -i` (this container's environment crashes Wine) and a stand-in `firefox.exe` that holds `data\parent.lock`.
 - The real Windows build also runs in Wine with the `MOZ_DISABLE_*_SANDBOX=1` variables set and `gfx.webrender.software` on, which is enough to check windows and icons.
 - `brandWindow()` must stay synchronous and run before a window is shown, or Firefox's icon flashes.
+- Default browser: `Lying.exe` registers itself under HKCU at every start (`launcher/default_windows.go`) and Windows opens links with `Lying.exe --open "<link>"`. Links come from any program, so keep `openArgs()` strict. Windows only lets the person pick the default, so `--default` opens its settings page; don't try to get around that.

@@ -109,7 +109,7 @@ function drawer() {
     check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
     pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 5), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
-    el("div", { className: "wrap" }, btn("Bring over my Firefox data", () => Lying.importFirefox(window)), btn("All settings", () => chrome.openPreferences())),
+    el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault(window))]), btn("Bring over my Firefox data", () => Lying.importFirefox(window)), btn("All settings", () => chrome.openPreferences())),
     el("h3", { textContent: "Updates" }),
     el("div", { className: "r" }, el("span", { textContent: `Lying ${Lying.version}` }), el("button", { className: "b", type: "button", id: "update-button", onclick: update })),
     el("p", { className: "foot", id: "update-status", role: "status" }),

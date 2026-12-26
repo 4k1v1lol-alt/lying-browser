@@ -35,5 +35,7 @@ func lockFile(path string) (func(), bool) {
 	}
 	return func() { f.Close() }, true
 }
-func running() []string { return nil }
-func drives() []string  { return nil }
+func running() []string         { return nil }
+func drives() []string          { return nil }
+func register(exe string) error { return nil }
+func chooseDefault(dir string)  { fmt.Println("DEFAULT") }

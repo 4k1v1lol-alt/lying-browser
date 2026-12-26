@@ -30,6 +30,17 @@ func main() {
 		fail("Can't save data in this folder. Move the Lying folder somewhere like your Desktop or Documents, then try again.")
 	}
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "--default" {
+		chooseDefault(dir)
+		return
+	}
+	register(filepath.Join(dir, "Lying.exe")) // again at every start, in case the folder moved
+	if len(args) > 0 && args[0] == "--open" {
+		var ok bool
+		if args, ok = openArgs(args[1:]); !ok {
+			fail("Lying can't open that.")
+		}
+	}
 	if len(args) > 0 && args[0] == "--restart" { // the browser asked for an update and is closing
 		args = args[1:]
 		for i := 0; inUse(data) && i < 120; i++ {
