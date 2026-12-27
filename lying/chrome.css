@@ -17,7 +17,7 @@
   :root[lying] .browserContainer { background: none !important; }
   #lying-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   #lying-back > browser { width: 100%; height: 100%; pointer-events: none; -moz-user-focus: none; }
-  #lying-back::after { content: ""; position: absolute; inset: 0; background: var(--ly-dim); }
+  #lying-back::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 38%, transparent 40%, color-mix(in srgb, var(--ly-bg) 62%, transparent)), var(--ly-dim); }
   :root[lying] :is(#navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar, #sidebar-main, #sidebar-container, sidebar-main) { background: none !important; border: 0 !important; box-shadow: none !important; }
   :root[lying] #navigator-toolbox { background: linear-gradient(var(--ly-glass) 45%, transparent) !important; }
   :root[lying] #sidebar-main { background-color: var(--ly-glass) !important; }
@@ -33,6 +33,21 @@
   #lying-corners i:nth-child(2) { top: 0; right: 0; transform: scaleX(-1); }
   #lying-corners i:nth-child(3) { bottom: 0; left: 0; transform: scaleY(-1); }
   #lying-corners i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
+
+  /* ---- Streamer Mode ---- */
+  #lying-stream { list-style-image: url("chrome://lying/content/eye.svg") !important; -moz-context-properties: fill, stroke; fill: currentColor; }
+  #lying-stream[checked] { list-style-image: url("chrome://lying/content/eye-off.svg") !important; }
+  #lying-stream[checked] .toolbarbutton-icon { background: var(--ly-accent) !important; fill: var(--ly-on-accent) !important; }
+  :root[ly-hide] .tab-label-container { visibility: hidden !important; }
+  :root[ly-hide] .tab-icon-image { visibility: hidden !important; }
+  :root[ly-hide] .tab-content::after { content: "Tab"; position: absolute; inset-inline-start: 14px; opacity: .7; }
+  :root[ly-hide] :is(#PersonalToolbar, #statuspanel, .urlbarView, #PopupAutoComplete, #tab-preview-panel, #tabbrowser-tab-tooltip, #aHTMLTooltip, #editBookmarkPanel, #downloadsPanel, #fxa-toolbar-menu-button, #appMenu-fxa-status2, #appMenu-fxa-label2, #sidebar-box, .tab-group-label) { visibility: hidden !important; }
+  :root[ly-hide] :is(.bookmark-item, #appMenu-recentlyClosedTabs *, .historyMenuItem, #allTabsMenu-allTabsView toolbaritem, #notification-popup) { filter: blur(9px) !important; }
+  /* the address shows only while you type it */
+  :root[ly-hide] #urlbar:not([usertyping]) :is(.urlbar-input, #urlbar-input), :root[ly-hide] #urlbar:not([usertyping]) :is(.urlbar-input, #urlbar-input)::selection { color: transparent !important; background-color: transparent !important; caret-color: var(--ly-text); }
+  :root[ly-hide] #urlbar:not([usertyping]) .urlbar-input-container::after { content: "Address hidden"; position: absolute; inset-inline-start: 50%; translate: -50% 0; opacity: .5; pointer-events: none; align-self: center; }
+  :root[ly-hide] #identity-icon-label { display: none !important; }
+  :root[ly-hide="wait"] #tabbrowser-tabpanels { visibility: hidden !important; }
 
   /* password screen */
   :root[ly-locked] body > *:not(#ly-lock, #lying-back, #lying-corners), :root[ly-locked] #urlbar, :root[ly-locked] #urlbar * { visibility: hidden !important; }
@@ -59,11 +74,45 @@
   :root[lying][ly-intro] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--ly-bg); }
   :root[lying][ly-intro="up"] body::before { opacity: 0; transition: opacity 1.1s ease; }
 
+  /* ---- Firefox extras nobody asked for ---- */
+  :is(#appMenu-fxa-sign-in-promo, #PanelUI-fxa-menu-message, menu-message, fxa-menu-message, #appMenu-fxa-status2, #appMenu-fxa-separator, .proton-zap) { display: none !important; }
+  .urlbarView-row[label]::before { display: none !important; }
+  .urlbarView-row[label] { margin-block-start: 0 !important; }
+
+  /* ---- menus and panels ---- */
+  :root[lying] :is(panel, menupopup) {
+    --panel-background: var(--ly-panel) !important; --panel-background-color: var(--ly-panel) !important; --panel-color: var(--ly-text) !important; --panel-text-color: var(--ly-text) !important; --panel-border-color: var(--ly-line) !important;
+    --panel-separator-color: var(--ly-line) !important; --panel-item-hover-bgcolor: var(--ly-hover) !important; --panel-item-active-bgcolor: var(--ly-on) !important; --arrowpanel-background: var(--ly-panel) !important; --arrowpanel-color: var(--ly-text) !important; --arrowpanel-border-color: var(--ly-line) !important;
+    --panel-shadow: 0 14px 40px #0009 !important; --menuitem-hover-background-color: var(--ly-hover) !important;
+  }
+  :root[lying] menupopup:not([type="autocomplete"]) { --panel-padding-block: 6px !important; }
+  :root[lying] menupopup :is(menuitem, menu) { color: var(--ly-text) !important; border-radius: calc(var(--ly-round) * .6) !important; margin-inline: 6px !important; }
+  :root[lying] menupopup :is(menuitem, menu)[_moz-menuactive]:not([disabled]) { background-color: var(--ly-on) !important; color: var(--ly-text) !important; }
+  :root[lying] menupopup :is(menuitem, menu)[disabled] { opacity: .42; }
+  :root[lying] menupopup menuseparator::before { border-color: var(--ly-line) !important; }
+  :root[lying] .panel-subview-body .subviewbutton { border-radius: calc(var(--ly-round) * .6) !important; }
+
+  /* ---- address bar and its suggestions ---- */
+  :root[lying] :is(.urlbar-input, #urlbar-input)::selection { background: var(--ly-accent) !important; color: var(--ly-on-accent) !important; }
+  :root[lying] .urlbarView-url, :root[lying] .urlbarView-title-separator { color: var(--ly-soft) !important; }
+  :root[lying] .urlbarView-row { border-radius: calc(var(--ly-round) * .75) !important; }
+  :root[lying] .urlbarView-row, :root[lying] .urlbarView-row-inner { border-radius: calc(var(--ly-round) * .75) !important; }
+  :root[lying] .urlbarView-row[selected] { background: none !important; }
+  :root[lying] .urlbarView-row[selected] > .urlbarView-row-inner { background: var(--ly-on) !important; color: var(--ly-text) !important; }
+  :root[lying] .urlbar-background { border: 1px solid var(--ly-line) !important; transition: border-color .2s; }
+  :root[lying] #urlbar[focused] .urlbar-background { outline: 0 !important; border-color: color-mix(in srgb, var(--ly-accent) 70%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ly-accent) 11%, transparent), 0 12px 34px #0007 !important; }
+
+  /* ---- find bar ---- */
+  :root[lying] findbar { background: var(--ly-panel) !important; border-color: var(--ly-line) !important; color: var(--ly-text) !important; font-family: var(--ly-font) !important; }
+  :root[lying] .findbar-textbox { background: var(--ly-hover) !important; color: var(--ly-text) !important; border: 1px solid var(--ly-line) !important; border-radius: var(--ly-round) !important; outline: 0 !important; }
+  :root[lying] .findbar-textbox[status="notfound"] { border-color: #ff9a80 !important; }
+
   /* tabs */
   :root[lying] .tab-background { box-shadow: none !important; outline: 0 !important; transition: background-color .12s; }
   :root[lying] .tabbrowser-tab:not([selected], [multiselected]) .tab-label-container { opacity: .72; }
   :root[lying] .tabbrowser-tab:hover .tab-label-container { opacity: 1; }
-  :root[lying] .tab-background:is([selected], [multiselected]) { background: var(--ly-on) !important; }
+  :root[lying] .tab-background:is([selected], [multiselected]) { background: linear-gradient(color-mix(in srgb, var(--ly-text) 24%, transparent), color-mix(in srgb, var(--ly-text) 13%, transparent)) !important; box-shadow: inset 0 1px color-mix(in srgb, var(--ly-text) 22%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ly-text) 9%, transparent) !important; }
+  :root[lying] .tabbrowser-tab:hover .tab-background:not([selected], [multiselected]) { background: var(--ly-hover) !important; }
   :root[lying][ly-tabs="line"] .tab-background { background: none !important; border-radius: 0 !important; }
   :root[lying][ly-tabs="line"] .tab-background[selected] { box-shadow: inset 0 -2px var(--ly-accent) !important; }
   :root[lying][ly-tabs="block"] #tabbrowser-tabs[orient="horizontal"] .tab-background { margin-block: 0 !important; border-radius: var(--ly-round) var(--ly-round) 0 0 !important; }

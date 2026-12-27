@@ -1,0 +1,29 @@
+// node test/stream-test.js <firefox with Lying>: Streamer Mode
+const { launch } = require('./fox.js'), http = require('http'); let fails = 0;
+const ok = (n, v, i) => { console.log(v ? 'ok  ' : 'FAIL', n, v ? '' : JSON.stringify(i)); if (!v) fails++; }, sleep = ms => new Promise(r => setTimeout(r, ms));
+const PAGE = `<title>Jane's inbox</title><body style="background:#fff;color:#000;font:20px sans-serif"><p id=a>Mail jane.doe@example.com or call (555) 123-4567 today</p><p id=b>Lives at 12 Oak Street, IP 192.168.1.20, card 4111 1111 1111 1111</p><p id=c>Hello Janey, version 142 costs $1,299.00 on 2026-12-27</p><input id=i type=text value="jane.doe@example.com"><input id=n type=text value="cats"><div id=s></div><iframe srcdoc="<p id=f>frame me@example.org</p>"></iframe><script>s.attachShadow({mode:"closed"}).innerHTML="<p>shadow deep@example.com</p>"</script>`;
+(async () => {
+  const s = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(PAGE); }); await new Promise(r => s.listen(0, r)); const url = `http://127.0.0.1:${s.address().port}/`;
+  const f = await launch(process.argv[2], { prefs: { 'dom.security.https_only_mode': false, 'lying.lock.asked': true, 'browser.urlbar.autoFill': true } }); await sleep(5000);
+  const page = async c => { await f.cmd('Marionette:SetContext', { value: 'content' }); try { return await f.cmd('WebDriver:ExecuteAsyncScript', { script: `const done=arguments[0];(async()=>{${c}})().then(done,e=>done("ERR "+e))`, args: [], newSandbox: true }); } finally { await f.cmd('Marionette:SetContext', { value: 'chrome' }); } };
+  const L = 'const {Stream:T}=ChromeUtils.importESModule("chrome://lying/content/stream.sys.mjs");const R=win.document.documentElement,V=q=>{const e=win.document.querySelector(q);return e&&win.getComputedStyle(e).visibility};const until=async f=>{for(let i=0;i<50&&!f();i++)await sleep(100)};';
+  const HID = 'const h=document.defaultView.wrappedJSObject?.CSS.highlights??CSS.highlights;const g=h.get("ly-private");return g?[...g].map(r=>r.toString()):null';
+  await f.js('win.openTrustedLinkIn(args[0],"current");await sleep(1500)', url);
+  ok('off: nothing is covered', ((h) => h == null || h.value === null)(await page(HID)));
+  const a = await f.js(L + 'const t=win.document.title;const was=T.on;T.toggle();const wait=R.getAttribute("ly-hide"),vis=V("#tabbrowser-tabpanels");await until(()=>T.ready);await sleep(300);return [was,wait,vis,R.getAttribute("ly-hide"),V("#tabbrowser-tabpanels"),V("#PersonalToolbar"),V(".tab-label-container"),win.document.title,t.includes("Jane"),Services.prefs.getBoolPref("browser.urlbar.autoFill")]');
+  ok('page stays hidden until it is covered, tabs, bookmarks and title hidden', a.join('|') === 'false|wait|hidden||visible|hidden|hidden|Lying|true|false', a);
+  const h = (await page(HID)) ?? []; ok('emails, phone, address, IP and card covered', ['jane.doe@example.com', '(555) 123-4567', '12 Oak Street', '192.168.1.20', '4111 1111 1111 1111', 'deep@example.com'].every(x => h.includes(x)), h);
+  ok('normal text is left alone', !h.some(x => /Janey|142|299|2026/.test(x)), h);
+  const i = await page('const c=e=>getComputedStyle(e).getPropertyValue("-webkit-text-security");return [c(i),c(n)]'); ok('text boxes with personal info too', i.join() === 'disc,none', i);
+  const fr = await page('const d=document.querySelector("iframe").contentWindow;const g=d.CSS.highlights.get("ly-private");return g?[...g].map(String):null'); ok('frames too', fr?.join() === 'me@example.org', fr);
+  const d = await page('const p=document.createElement("p");p.textContent="new late@example.com";document.body.append(p);await 0;await 0;await new Promise(requestAnimationFrame);' + HID); ok('new text is covered before it shows', d.includes('late@example.com'), d);
+  await f.js('Services.prefs.setStringPref("lying.stream.words","Janey, x");await sleep(500)'); const w = await page(HID); ok('your own words', w.includes('Janey'), w);
+  const u = await f.js(L + 'const c=()=>win.getComputedStyle(gURLBar.inputField).color;const x=c();gURLBar.focus();const y=c();gURLBar.search("exa");await sleep(700);return [x,y,V(".urlbarView")]'); ok('address and suggestions hidden, also when clicked', u[0] === 'rgba(0, 0, 0, 0)' && u[1] === u[0] && u[2] === 'hidden', u);
+  await f.js('win.openTrustedLinkIn("about:logins","current");await sleep(1800)'); const pw = await page('return getComputedStyle(document.body).visibility'); ok('password page hidden', pw === 'hidden', pw);
+  await f.js('win.openTrustedLinkIn(args[0]+"2","current");await sleep(1500)', url); const nt = await page(HID); ok('new pages start covered', nt?.includes('jane.doe@example.com'), nt);
+  const o = await f.js(L + 'T.toggle();await sleep(700);return [R.hasAttribute("ly-hide"),V("#PersonalToolbar"),win.document.title.includes("Jane"),Services.prefs.getBoolPref("browser.urlbar.autoFill")]'); ok('off brings everything back', o.join() === 'false,visible,true,true', o);
+  ok('and uncovers the page', ((h) => h == null || h.value === null)(await page(HID)));
+  const st = await f.js('const P=Services.prefs;return [P.getStringPref("browser.contentblocking.category"),P.getBoolPref("privacy.trackingprotection.emailtracking.enabled"),P.getBoolPref("privacy.query_stripping.enabled"),P.getBoolPref("privacy.annotate_channels.strict_list.enabled"),P.getBoolPref("geo.enabled")]'); ok('strict tracking protection is really on', st.join() === 'strict,true,true,true,false', st);
+  const e = await f.js('return Services.console.getMessageArray().map(String).filter(m=>/lying/i.test(m)&&/error/i.test(m)&&!/warning/i.test(m))'); ok('no errors', !e.length, e);
+  await f.quit(); console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

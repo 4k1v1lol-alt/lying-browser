@@ -1,0 +1,13 @@
+/* Only loaded while Streamer Mode is on. The highlight is set by roblox/hide.js. */
+::highlight(ly-private) { color: transparent !important; background-color: #6b6b70 !important; text-shadow: none !important; }
+@-moz-document url-prefix("http"), url-prefix("file:") {
+  input:is([type="email"], [type="tel"], [type="password"], [autocomplete*="email"], [autocomplete*="user"], [autocomplete*="tel"], [autocomplete*="address"], [autocomplete*="postal"], [autocomplete*="name"], [autocomplete*="cc-"], [name*="email" i], [name*="phone" i], [name*="address" i], [data-ly-private]) { -webkit-text-security: disc !important; }
+}
+/* your name and Robux on Roblox */
+@-moz-document domain("roblox.com") {
+  :is(#header, .left-nav, .rbx-left-col, [data-ly-side]) :is(a[href*="/users/"], [id*="robux" i], [class*="robux-amount" i], [class*="age-bracket" i], [class*="username" i]):not(:has(input)), :is(.left-nav, [data-ly-side]) button:has(img) { filter: blur(9px) !important; }
+}
+@-moz-document url-prefix("about:logins"), url-prefix("about:preferences"), url-prefix("about:settings"), url-prefix("about:addons"), url-prefix("about:sessionrestore"), url-prefix("about:firefoxview"), url-prefix("about:downloads"), url-prefix("chrome://browser/content/places"), url-prefix("about:config"), url-prefix("about:support"), url-prefix("about:profiles"), url-prefix("about:processes"), url-prefix("about:memory"), url-prefix("chrome://browser/content/downloads") {
+  :root > body, :root[id="places"] > *, :root[windowtype="Places:Organizer"] > * { visibility: hidden !important; }
+  :root::before { content: "Hidden while Streamer Mode is on. Press F8 to turn it off."; visibility: visible !important; position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center; font: 17px system-ui; color: #f4f4f4; background: #0b0b0c; }
+}

@@ -1,0 +1,89 @@
+// Streamer Mode: hides personal things while the screen is shared. Three parts:
+// 1. chrome.css hides tab names, bookmarks, addresses, suggestions and menus through the "ly-hide" attribute
+// 2. hide-pages.css + roblox/hide.js cover emails, phone numbers, your own words... inside websites
+// 3. "Invisible" asks Windows to leave Lying's windows out of every capture
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, { setTimeout: "resource://gre/modules/Timer.sys.mjs", ctypes: "resource://gre/modules/ctypes.sys.mjs" });
+const P = Services.prefs, SHEET = "chrome://lying/content/hide-pages.css";
+// Turned off meanwhile, put back exactly as they were after
+const QUIET = ["browser.urlbar.autoFill", "signon.autofillForms"];
+const windows = () => [...Services.wm.getEnumerator("navigator:browser")].filter(w => !w.closed);
+
+export const Stream = {
+  ready: false, listeners: new Set(), broken: "",
+  get on() { return P.getBoolPref("lying.stream", false); },
+  get words() { return P.getStringPref("lying.stream.words", "").split(",").map(w => w.trim()).filter(w => w.length > 1); },
+  get invisible() { return P.getBoolPref("lying.invisible", false); },
+  state() { return { on: this.on, words: this.words }; },
+
+  start() {
+    this.sheet();
+    P.addObserver("lying.stream", () => this.change());
+    P.addObserver("lying.stream.words", () => this.tell());
+    P.addObserver("lying.invisible", () => this.capture());
+  },
+  toggle() { P.setBoolPref("lying.stream", !this.on); },
+  tell() { for (const f of this.listeners) try { f(); } catch { this.listeners.delete(f); } },
+  sheet() {
+    const s = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService), u = Services.io.newURI(SHEET), has = s.sheetRegistered(u, s.USER_SHEET);
+    if (this.on && !has) s.loadAndRegisterSheet(u, s.USER_SHEET); else if (!this.on && has) s.unregisterSheet(u, s.USER_SHEET);
+  },
+  change() {
+    const saved = P.getStringPref("lying.stream.saved", "");
+    if (this.on && !saved) {
+      P.setStringPref("lying.stream.saved", JSON.stringify(QUIET.map(n => [n, P.prefHasUserValue(n) ? P.getBoolPref(n) : null])));
+      for (const n of QUIET) P.setBoolPref(n, false);
+    } else if (!this.on && saved) {
+      try { for (const [n, v] of JSON.parse(saved)) if (QUIET.includes(n)) v === null ? P.clearUserPref(n) : P.setBoolPref(n, v); } catch (e) { console.error("Lying stream", e); }
+      P.clearUserPref("lying.stream.saved");
+    }
+    this.sheet();
+    this.ready = false;
+    for (const w of windows()) this.apply(w);
+    this.tell();
+    const turn = (this._turn = (this._turn ?? 0) + 1);
+    lazy.setTimeout(() => this._turn === turn && this.pagesReady(), 4000); // never leave the browser unusable
+  },
+  // Websites stay hidden until the part that covers things inside them says it is running
+  pagesReady() { this.ready = true; for (const w of windows()) this.apply(w); },
+  apply(win) {
+    const root = win.document.documentElement, b = win.gBrowser;
+    if (this.on) root.setAttribute("ly-hide", this.ready ? "" : "wait"); else root.removeAttribute("ly-hide");
+    const button = win.document.getElementById("lying-stream");
+    if (button) { button.toggleAttribute("checked", this.on); button.setAttribute("tooltiptext", this.on ? "Streamer Mode is on (F8)" : "Streamer Mode: hide personal info (F8)"); }
+    if (!b) return;
+    if (!win._lyTitle && b.getWindowTitleForBrowser) { // the taskbar, Alt+Tab and Discord's window list show this
+      win._lyTitle = b.getWindowTitleForBrowser;
+      b.getWindowTitleForBrowser = (...a) => (this.on ? "Lying" : win._lyTitle.apply(b, a));
+    }
+    b.updateTitlebar?.();
+  },
+  watch(win) {
+    this.apply(win);
+    win.addEventListener("keydown", e => { if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && e.isTrusted) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.toggle(); } }, true);
+    if (Services.appinfo.OS !== "WINNT") return;
+    win.addEventListener("popupshown", () => this.invisible && this.capture(), true);
+    if (this.invisible) lazy.setTimeout(() => this.capture(), 0);
+  },
+
+  // Windows 10 (2004) and newer can leave a window out of screenshots and screen shares. Menus are windows too.
+  capture() {
+    if (Services.appinfo.OS !== "WINNT") return 0;
+    const { ctypes } = lazy, want = this.invisible ? 0x11 : 0;
+    let user, kernel, done = 0, failed = 0;
+    try {
+      user = ctypes.open("user32.dll"); kernel = ctypes.open("kernel32.dll");
+      const W = ctypes.winapi_abi, ptr = ctypes.voidptr_t, u32 = ctypes.uint32_t;
+      const next = user.declare("FindWindowExW", W, ptr, ptr, ptr, ptr, ptr), owner = user.declare("GetWindowThreadProcessId", W, u32, ptr, u32.ptr);
+      const visible = user.declare("IsWindowVisible", W, ctypes.int, ptr), set = user.declare("SetWindowDisplayAffinity", W, ctypes.int, ptr, u32), me = kernel.declare("GetCurrentProcessId", W, u32)();
+      const none = ptr(0), pid = u32(0);
+      for (let h = next(none, none, none, none), i = 0; !h.isNull() && i < 5000; h = next(none, h, none, none), i++) {
+        owner(h, pid.address());
+        if (pid.value !== me || !visible(h)) continue;
+        if (set(h, want) || (want && set(h, 1))) done++; else failed++; // 1 = older Windows: shows up as a black box instead
+      }
+      this.broken = failed && !done ? "Your Windows didn't allow this." : "";
+    } catch (e) { console.error("Lying capture", e); this.broken = "This doesn't work on your Windows."; } finally { user?.close(); kernel?.close(); }
+    return done;
+  },
+};

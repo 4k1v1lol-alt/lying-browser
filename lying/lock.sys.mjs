@@ -107,7 +107,7 @@ export const Lock = {
     form.addEventListener("submit", async e => {
       e.preventDefault();
       if (!pw.value || go.disabled) return;
-      go.disabled = true;
+      go.disabled = true; msg.textContent = "";
       const ok = await this.check(pw.value).catch(x => (console.error("Lying lock", x), false));
       go.disabled = false; pw.value = "";
       if (ok) return this.unlock();

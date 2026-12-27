@@ -1,5 +1,6 @@
 // Runs inside Firefox and gives it the Lying look, home page and tab sleeping.
 import { Lock } from "chrome://lying/content/lock.sys.mjs";
+import { Stream } from "chrome://lying/content/stream.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -378,6 +379,21 @@ export const Lying = {
   limit() { // MB: an eighth of the PC's memory, between 1.5 and 3 GB
     return Services.prefs.getIntPref("lying.memoryLimit", 0) || Math.max(1500, Math.min(3000, Services.sysinfo.getProperty("memsize") / 1048576 / 8));
   },
+  // Firefox drops "strict" when it only comes from our defaults (it did until 5.0), so choose it like a person would, once.
+  // Picking something else in Settings later is respected.
+  protect() {
+    const P = Services.prefs;
+    if (P.getBoolPref("lying.strict", false)) return;
+    P.setBoolPref("lying.strict", true);
+    P.setStringPref("browser.contentblocking.category", "strict");
+  },
+  async blocked(days = 7) { // trackers, ads, cookies and so on
+    const db = Cc["@mozilla.org/tracking-db-service;1"].getService(Ci.nsITrackingDBService).wrappedJSObject ?? Cc["@mozilla.org/tracking-db-service;1"].getService(Ci.nsITrackingDBService);
+    return (await db.getEventsByDateRange(Date.now() - days * DAY, Date.now())).reduce((n, r) => n + r.getResultByName("count"), 0);
+  },
+  async nosyAddons() { // add-ons that can read every website
+    return (await lazy.AddonManager.getAddonsByTypes(["extension"])).filter(a => a.isActive && !a.isBuiltin && !a.isSystem && a.userPermissions?.origins?.some(o => /^(<all_urls>|(\*|https?):\/\/\*\/)/.test(o))).map(a => a.name);
+  },
   async measure() {
     const info = await ChromeUtils.requestProcInfo(), ram = Services.sysinfo.getProperty("memsize"), mb = b => (b > 0 && b < ram * 2 ? Math.round(b / 1048576) : 0), KIND = { gpu: "graphics", rdd: "video", extension: "add-ons", socket: "network", file: "moving background", utility: "sound and helpers" };
     const site = c => { for (const w of c.windows ?? []) { try { if (w.isProcessRoot && /^https?/.test(w.documentURI?.scheme)) return w.documentURI.host; } catch {} } return ""; };
@@ -598,6 +614,7 @@ export const Lying = {
   start() {
     this.read();
     Lock.start();
+    Stream.start();
     // the sharper picture (4.5) needs less darkening; only change it for someone who never moved the slider
     if (!Services.prefs.getBoolPref("lying.sharp", false)) {
       Services.prefs.setBoolPref("lying.sharp", true);
@@ -620,6 +637,7 @@ export const Lying = {
         this.applyWindow(subject);
         this.corners(subject);
         Lock.guard(subject);
+        Stream.watch(subject);
         if (Lock.locked) Lock.cover(subject);
         this.prepareIntro(subject);
       } else if (topic === "final-ui-startup") {
@@ -627,6 +645,7 @@ export const Lying = {
         try { this.takeOverDefaultButton(); } catch (e) { console.error("Lying default", e); }
         try {
           lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
+          lazy.CustomizableUI.createWidget({ id: "lying-stream", label: "Streamer Mode", tooltiptext: "Streamer Mode: hide personal info (F8)", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: () => Stream.toggle(), onCreated: n => { n.toggleAttribute("checked", Stream.on); } });
         } catch (e) { console.error("Lying button", e); }
       } else if (topic === "sessionstore-windows-restored") {
         if (lazy.CustomizableUI.getPlacementOfWidget("import-button")) lazy.CustomizableUI.removeWidgetFromArea("import-button");
@@ -635,6 +654,7 @@ export const Lying = {
           Services.prefs.setBoolPref("lying.setUp", true);
         }
         this.apply();
+        this.protect();
         this.afterImport().catch(e => console.error("Lying import", e)).then(() => this.bookmarksBar()).catch(e => console.error("Lying bookmarks", e));
         this.watchFreezes();
         lazy.setInterval(() => this.guardMemory().catch(e => console.error("Lying memory", e)), 30000);

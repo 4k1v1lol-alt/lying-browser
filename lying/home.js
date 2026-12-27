@@ -1,4 +1,5 @@
 const { Lying, PRESETS, FONTS } = ChromeUtils.importESModule("chrome://lying/content/lying.sys.mjs");
+const { Stream } = ChromeUtils.importESModule("chrome://lying/content/stream.sys.mjs");
 const $ = id => document.getElementById(id), chrome = window.browsingContext.topChromeWindow, P = Services.prefs;
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -38,8 +39,9 @@ function draw() {
   for (const [k, v] of Object.entries(Lying.vars())) document.documentElement.style.setProperty(k, v);
   seeThrough(); tick();
   clearInterval(clock); if (l.clock) clock = setInterval(tick, 5000);
-  $("links").hidden = !l.showLinks;
-  $("links").replaceChildren(...l.links.map(k => el("a", { href: k.url, title: k.url }, el("img", { src: "page-icon:" + k.url, alt: "" }), el("span", { textContent: k.name }))));
+  $("links").hidden = !l.showLinks || Stream.on;
+  Lying.blocked().then(n => { $("shield").hidden = !n; $("shield").textContent = `${n.toLocaleString()} trackers blocked this week`; }).catch(() => {});
+  $("links").replaceChildren(...l.links.map(k => el("a", { href: k.url, title: k.url }, el("b", {}, el("img", { src: "page-icon:" + k.url, alt: "" })), el("span", { textContent: k.name }))));
   if (!l.petals) $("petals").replaceChildren();
   else if (!$("petals").childElementCount) $("petals").append(...Array.from({ length: 16 }, () => {
     const r = Math.random, d = 9 + r() * 11;
@@ -63,7 +65,7 @@ $("search").onsubmit = e => {
 
 // ---- customize ----
 const set = (k, v) => Lying.set({ [k]: v });
-const row = (name, input, note) => el("label", { className: "r" }, el("span", {}, name, ...(note ? [el("small", { textContent: note })] : [])), input);
+const row = (name, input, note, kind = "") => el("label", { className: "r " + kind }, el("span", {}, name, ...(note ? [el("small", { textContent: note })] : [])), input);
 const btn = (textContent, onclick) => el("button", { className: "b", type: "button", textContent, onclick });
 const color = (k, n) => row(n, el("input", { type: "color", value: Lying.look[k], oninput: e => set(k, e.target.value) }));
 const range = (k, n, max) => row(n, el("input", { type: "range", min: 0, max, value: Lying.look[k], oninput: e => set(k, +e.target.value) }));
@@ -87,9 +89,11 @@ function drawer() {
   const speed = btn("Copy speed report", async () => { await Lying.measure(); navigator.clipboard.writeText(Lying.speedReport()); speed.textContent = "Copied"; });
   const memory = el("p", { className: "foot", textContent: "Checking memory..." });
   Lying.measure().then(m => { const gb = n => (n >= 1000 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`); memory.textContent = `Memory: ${gb(m.total)}. Biggest: ${m.parts.slice(0, 4).map(p => `${p.name} ${gb(p.mb)}`).join(", ")}.${Lying.still ? " The moving background is paused to save memory until you reopen Lying." : ""}`; });
+  const nosy = el("p", { className: "foot", textContent: "" });
+  Lying.nosyAddons().then(n => { nosy.textContent = n.length ? `Add-ons that can read every site you visit: ${n.join(", ")}. Remove any you don't need.` : "None of your add-ons can read every site."; }).catch(() => nosy.remove());
   const copy = btn("Copy my look", () => { const { wallFile, css, ...o } = l; navigator.clipboard.writeText(JSON.stringify(o)); copy.textContent = "Copied"; });
   d.replaceChildren(
-    el("header", {}, el("h2", { textContent: "Customize" }), btn("Done", closeDrawer)),
+    el("div", { className: "top" }, el("header", {}, el("h2", { textContent: "Customize" }), btn("Done", closeDrawer)), el("nav", { id: "jump", ariaLabel: "Sections" })),
     ...(Lying.themed() ? [] : [el("p", { className: "foot", textContent: "You have an add-on theme on, so the toolbar follows that theme." }), btn("Use the Lying look instead", async () => { const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs"); await (await AddonManager.getAddonByID("default-theme@mozilla.org")).enable(); drawer(); })]),
     el("div", { className: "presets" }, ...Object.entries(PRESETS).map(([n, p]) => { const b = el("button", { type: "button", textContent: n, ariaPressed: String(same(p, l)), "--a": p.accent, onclick: () => { Lying.set(p); drawer(); } }); b.style.backgroundColor = p.bg; b.style.color = p.text; if (p.wall === "blossom") b.style.backgroundImage = `linear-gradient(#0008,#0008),url("chrome://lying/content/blossom.jpg")`; return b; })),
     color("bg", "Background"), color("text", "Text"), color("accent", "Accent"),
@@ -123,10 +127,16 @@ function drawer() {
       pick("Ask again after", Lock.minutes, [[1, "1 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"], [60, "1 hour"]], v => P.setIntPref("lying.lock.minutes", +v), "Without using Lying. Watching a video counts as using it."),
       el("div", { className: "wrap" }, btn("Lock now", () => Lock.lock()), btn("Change password", () => askPassword("change")), btn("Turn off", () => askPassword("off"))),
     ] : [el("p", { className: "foot", textContent: "Lying opens for anyone on this PC right now." }), btn("Set a password", () => askPassword("new"))]),
-    el("h3", { textContent: "Privacy and memory" }),
+    el("h3", { textContent: "Streamer Mode" }),
+    check("Hide my personal info", Stream.on, v => { P.setBoolPref("lying.stream", v); drawer(); }, "For screen sharing. F8 or the eye button does the same."),
+    row("Also hide these words", el("input", { type: Stream.on ? "password" : "text", value: P.getStringPref("lying.stream.words", ""), placeholder: "Separate with commas", ariaLabel: "Words to hide", onchange: e => P.setStringPref("lying.stream.words", e.target.value) }), "Your name, your town... On websites. Put commas between them.", "tall"),
+    ...(Services.appinfo.OS === "WINNT" ? [check("Invisible in screen shares", Stream.invisible, v => { P.setBoolPref("lying.invisible", v); drawer(); }, Stream.broken || "Others see right through Lying. Try it with a friend before you count on it.")] : []),
+    el("h3", { textContent: "Privacy" }),
+    nosy,
     check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
     check("Harder to recognize", P.getBoolPref("privacy.resistFingerprinting", false), v => Lying.blendIn(v), "Sites can't tell your PC apart as easily. Can break some sites, games and maps"),
+    el("h3", { textContent: "Memory and speed" }),
     pick("Put unused tabs to sleep", P.getIntPref("lying.sleepMinutes", 15), [[5, "After 5 min"], [15, "After 15 min"], [30, "After 30 min"], [60, "After 1 hour"], [0, "Never"]], v => P.setIntPref("lying.sleepMinutes", +v), "Frees memory. They reload when clicked."),
     el("div", { className: "wrap" }, ...(Lying.isDefault() ? [] : [btn("Make Lying my default browser", () => Lying.makeDefault())]), btn("Bring over my data", () => { closeDrawer(); bring(); }), btn("All settings", () => chrome.openPreferences())),
     el("div", { className: "r" }, el("span", {}, el("small", { id: "dns-status" })), speed),
@@ -139,6 +149,16 @@ function drawer() {
     el("div", { className: "wrap" }, copy, btn("Paste a look", () => { paste.hidden = false; paste.focus(); }), btn("Reset the look", () => { Lying.reset(); drawer(); })), paste,
     el("p", { className: "foot", textContent: "Your own CSS for the browser window:" }),
     el("textarea", { value: l.css, spellcheck: false, ariaLabel: "Your own CSS", placeholder: "#nav-bar { opacity: .8 }", onchange: e => set("css", e.target.value) }));
+  // each heading and what follows it becomes a card, and gets a jump button on top
+  const jump = $("jump");
+  let card = el("section", { className: "card" });
+  d.querySelector(".top").after(card);
+  for (let n = card.nextSibling; n; ) {
+    const next = n.nextSibling;
+    if (n.localName === "h3") { const c = el("section", { className: "card" }), name = n.textContent; d.append(c); card = c; jump.append(el("button", { type: "button", textContent: { "Privacy and memory": "Privacy", "Memory and speed": "Speed", "Home page": "Home", "Streamer Mode": "Streamer", "Share or go deeper": "Share" }[name] ?? name, onclick: () => c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }) })); }
+    if (n.className !== "card") card.append(n);
+    n = next?.className === "card" ? null : next;
+  }
   drawUpdate();
   d.scrollTop = y;
 }
@@ -219,8 +239,8 @@ $("open").onclick = openDrawer;
 $("update").onclick = update;
 $("engine").onclick = () => chrome.openAboutDialog(); // checks for and installs Firefox updates
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
-Lying.listeners.add(draw);
-addEventListener("pagehide", () => { Lying.listeners.delete(draw); Lying.play(chrome); });
+Lying.listeners.add(draw); Stream.listeners.add(draw);
+addEventListener("pagehide", () => { Lying.listeners.delete(draw); Stream.listeners.delete(draw); Lying.play(chrome); });
 addEventListener("pageshow", seeThrough);
 if (location.hash === "#customize") openDrawer();
 draw();
