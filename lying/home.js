@@ -17,7 +17,7 @@ function seeThrough() {
   Lying.play(chrome);
 }
 
-function tick() { $("title").textContent = Lying.look.clock ? new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : Lying.look.title; }
+function tick() { if ($("title").classList.contains("writing")) return; $("title").textContent = Lying.look.clock ? new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : Lying.look.title; }
 function drawUpdate() {
   const u = Lying.update;
   $("update").hidden = !u;
@@ -110,6 +110,7 @@ function drawer() {
     row("Big text", el("input", { type: "text", value: l.title, maxLength: 60, oninput: e => set("title", e.target.value) })),
     pick("Big text font", l.titleFont, Object.keys(FONTS).map(f => [f, f]), v => set("titleFont", v)),
     check("Show a clock instead", l.clock, v => set("clock", v)),
+    row("Opening animation", el("span", { className: "two" }, btn("Play", () => { closeDrawer(); Lying.curtain(chrome, true); intro(); }), el("input", { type: "checkbox", checked: l.intro, ariaLabel: "Opening animation", onchange: e => set("intro", e.target.checked) }))),
     check("Falling petals", l.petals, v => set("petals", v), "Uses a little more power"),
     check("Shortcuts", l.showLinks, v => set("showLinks", v)),
     ...(l.showLinks ? [list, btn("Add a shortcut", () => { const r = linkRow({ name: "", url: "" }); list.append(r); r.querySelector("input").focus(); })] : []),
@@ -135,6 +136,27 @@ function drawer() {
   drawUpdate();
   d.scrollTop = y;
 }
+// ---- opening animation ----
+const { write } = ChromeUtils.importESModule("chrome://lying/content/intro.sys.mjs");
+async function intro() {
+  const c = document.documentElement.classList, l = Lying.look;
+  if (c.contains("intro")) return;
+  c.add("intro");
+  const h1 = $("title"), skip = new AbortController(), skipped = new Promise(r => { for (const e of ["keydown", "pointerdown"]) for (const w of [window, chrome]) w.addEventListener(e, r, { once: true, signal: skip.signal, capture: true }); });
+  h1.style.visibility = "hidden";
+  await Promise.race([document.fonts.load('80px "Lying Caveat"').catch(() => {}), new Promise(r => setTimeout(r, 700))]);
+  h1.style.visibility = "";
+  // any key or click shows everything at once
+  await Promise.race([write(h1, { exact: !l.clock && l.title === "lying" && l.titleFont === "Caveat" }), skipped]);
+  skip.abort();
+  h1.querySelector(".ink")?.remove(); h1.classList.remove("writing", "sweep");
+  Lying.curtain(chrome, false);
+  c.replace("intro", "intro-end");
+  setTimeout(() => c.remove("intro-end"), 1400);
+}
+window.playIntro = intro;
+if (chrome.document.documentElement.getAttribute("ly-intro") === "down") intro();
+
 // ---- bring over my data ----
 const { Import } = ChromeUtils.importESModule("chrome://lying/content/import.sys.mjs");
 async function bring() {

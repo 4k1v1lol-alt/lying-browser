@@ -24,3 +24,4 @@
 - In Wine, any Firefox that has played a video never finishes closing (plain Firefox too). Test closing and restarting there with `"lying.look": "{\"motion\":false}"`.
 - Roblox effects must stay cheap: measure frame times on the real Charts page (490 games) with the extension on and off before shipping. Costly before: reading `scrollHeight` every frame, a constant `backdrop-filter`, rescanning the whole page on every change, and sliding in many cards at once while scrolling.
 - Memory numbers from one run vary by 30%; compare averages of at least four.
+- Opening animation: `prepareIntro()`/`curtain()` in `lying.sys.mjs` (window) and `intro()` in `home.js` + `intro.sys.mjs` (the pen strokes, traced by hand over the Caveat shapes of "lying"). It must never block using the browser or leave the window dark.

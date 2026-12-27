@@ -30,7 +30,7 @@ export const PRESETS = {
 export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
 export const DEFAULTS = {
   ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, savePower: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, center: true,
-  title: "lying", clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
+  title: "lying", intro: true, clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
   css: "",
 };
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -131,6 +131,27 @@ export const Lying = {
       if (win._lyCss) u.removeSheetUsingURIString(win._lyCss, u.USER_SHEET);
       if (css) u.loadSheetUsingURIString(css, u.USER_SHEET);
       win._lyCss = css;
+    }
+  },
+  // ---- opening animation: once, when the browser starts on the home page ----
+  introAt: 0,
+  prepareIntro(win) {
+    if (this.introAt) return;
+    this.introAt = Date.now();
+    const asked = win.arguments?.[0], P = Services.prefs;
+    // not when it opens a link, brings tabs back after a restart, or starts on some other page
+    if (!this.look.intro || !this.themed() || (typeof asked === "string" && asked !== HOME) || P.getBoolPref("browser.sessionstore.resume_session_once", false) || P.getIntPref("browser.startup.page", 1) !== 1 || P.getStringPref("browser.startup.homepage", "") !== HOME) return;
+    this.curtain(win, true);
+  },
+  // Down: only the dark background color shows. Up: everything fades in. It can never stay down.
+  curtain(win, down) {
+    const root = win.document.documentElement, turn = (win._lyCurtain = (win._lyCurtain ?? 0) + 1), mine = () => !win.closed && win._lyCurtain === turn;
+    if (down) {
+      root.setAttribute("ly-intro", "down");
+      lazy.setTimeout(() => mine() && this.curtain(win, false), 5000);
+    } else if (root.hasAttribute("ly-intro")) {
+      root.setAttribute("ly-intro", "up");
+      lazy.setTimeout(() => mine() && root.removeAttribute("ly-intro"), 1500);
     }
   },
   // ---- moving background: one video behind the whole window, paused whenever it can't be seen ----
@@ -571,6 +592,7 @@ export const Lying = {
         u.loadSheetUsingURIString("chrome://lying/content/chrome.css", u.USER_SHEET);
         this.brandWindow(subject);
         this.applyWindow(subject);
+        this.prepareIntro(subject);
       } else if (topic === "final-ui-startup") {
         lazy.AboutNewTab.newTabURL = HOME;
         try { this.takeOverDefaultButton(); } catch (e) { console.error("Lying default", e); }

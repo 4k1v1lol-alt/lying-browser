@@ -24,6 +24,14 @@
   :root[lying] #tabbrowser-tabbox, :root[lying] #tabbrowser-tabpanels { background: none !important; outline: 0 !important; box-shadow: none !important; }
   :root[lying] #nav-bar { padding: 2px 4px 6px !important; }
 
+  /* opening animation */
+  :root[ly-intro="up"] :is(#lying-back, #navigator-toolbox, #sidebar-main) { transition: opacity 1.1s ease; }
+  :root[ly-intro="down"] :is(#lying-back, #navigator-toolbox, #sidebar-main) { opacity: 0 !important; }
+  :root[lying][ly-intro="down"] body { background-image: none !important; }
+  /* the still picture would pop in at once, so a dark sheet over it fades instead */
+  :root[lying][ly-intro] body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--ly-bg); }
+  :root[lying][ly-intro="up"] body::before { opacity: 0; transition: opacity 1.1s ease; }
+
   /* tabs */
   :root[lying] .tab-background { box-shadow: none !important; outline: 0 !important; transition: background-color .12s; }
   :root[lying] .tabbrowser-tab:not([selected], [multiselected]) .tab-label-container { opacity: .72; }

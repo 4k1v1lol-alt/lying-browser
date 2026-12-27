@@ -1,5 +1,5 @@
 {
-  "version": "4.2",
-  "sha256": "74621b42b3c7375918abd41cb7bce957e6a34ba3399aa781ed9073ea5b0cb2a0",
-  "notes": "Roblox: no more black bars, round friends, smoother scrolling. Lying uses less memory."
+  "version": "4.3",
+  "sha256": "6b2253ce47ac8a5fc5f0f48283142c0d59205f5162b611e54eb37a35670405d3",
+  "notes": "Lying writes itself out when you open it."
 }
