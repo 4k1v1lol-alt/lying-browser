@@ -1,4 +1,6 @@
 // Runs inside Firefox and gives it the Lying look, home page and tab sleeping.
+import { Lock } from "chrome://lying/content/lock.sys.mjs";
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
@@ -141,6 +143,10 @@ export const Lying = {
     const asked = win.arguments?.[0], P = Services.prefs;
     // not when it opens a link, brings tabs back after a restart, or starts on some other page
     if (!this.look.intro || !this.themed() || (typeof asked === "string" && asked !== HOME) || P.getBoolPref("browser.sessionstore.resume_session_once", false) || P.getIntPref("browser.startup.page", 1) !== 1 || P.getStringPref("browser.startup.homepage", "") !== HOME) return;
+    if (Lock.locked) { // writes itself out after the password instead
+      Lock.after = () => { const page = win.closed ? null : win.gBrowser.selectedBrowser.contentWindow; if (page?.playIntro) { this.curtain(win, true); page.playIntro(); } };
+      return;
+    }
     this.curtain(win, true);
   },
   // Down: only the dark background color shows. Up: everything fades in. It can never stay down.
@@ -581,6 +587,7 @@ export const Lying = {
 
   start() {
     this.read();
+    Lock.start();
     // the sharper picture (4.5) needs less darkening; only change it for someone who never moved the slider
     if (!Services.prefs.getBoolPref("lying.sharp", false)) {
       Services.prefs.setBoolPref("lying.sharp", true);
@@ -601,6 +608,8 @@ export const Lying = {
         u.loadSheetUsingURIString("chrome://lying/content/chrome.css", u.USER_SHEET);
         this.brandWindow(subject);
         this.applyWindow(subject);
+        Lock.guard(subject);
+        if (Lock.locked) Lock.cover(subject);
         this.prepareIntro(subject);
       } else if (topic === "final-ui-startup") {
         lazy.AboutNewTab.newTabURL = HOME;

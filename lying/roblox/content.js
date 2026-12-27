@@ -4,7 +4,7 @@
   const root = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)");
   const CARDS = ".game-card-container, .wide-game-tile-container, .featured-game-container, .featured-grid-item-container, .grid-item-container, .item-card-container, .avatar-card-container, .game-tile-container, [class*='friends-carousel-tile']";
   const LINKS = ":is(a[href*='/games/'], a[href*='/catalog/'], a[href*='/bundles/'], a[href*='/users/'], a[href*='/communities/'])";
-  const SKIP = "#header, .rbx-left-col, #navigation, .modal, [role='dialog'], .chat-container, #chat-container";
+  const SKIP = "#header, .rbx-left-col, .left-nav, [data-ly-side], #navigation, .modal, [role='dialog'], .chat-container, #chat-container";
   let look = null;
 
   // ---- colors and switches ----
@@ -14,8 +14,10 @@
     const flag = (k, on) => root.toggleAttribute(k, !!on);
     flag("ly-bg", l.on && l.seeThrough); flag("ly-dark", l.dark); flag("ly-fx", l.on && l.effects);
     const s = root.style;
-    s.setProperty("--ly-veil", mix(l.bg, l.picture ? 0.3 : 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
+    s.setProperty("--ly-veil", mix(l.bg, l.picture ? 0.42 : 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
     s.setProperty("--ly-bar", mix(l.bg, 0.8)); s.setProperty("--ly-line", mix(l.text, 0.13)); s.setProperty("--ly-accent", l.accent);
+    const bright = [1, 3, 5].reduce((n, i, k) => n + parseInt(l.accent.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) > 140;
+    s.setProperty("--ly-on", bright ? "#0b0b0c" : "#fff"); s.setProperty("--ly-flip", bright ? 0 : 1);
     if (document.body) refresh();
   }
   // Start with the default look right away so Roblox's own colors never flash first.
@@ -72,7 +74,36 @@
   function refresh() {
     if (!look?.on) return;
     scan(document.body);
-    if (look.seeThrough) clear();
+    if (look.seeThrough) { clear(); frameOf(); }
+    if (look.effects) blues();
+  }
+  const rgb = el => { const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number); return m && { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
+  // The menu and the bar on top, found by where they are on the screen: whatever sits there and is solid dark goes.
+  function frameOf() {
+    const main = document.querySelector("#container-main"), W = innerWidth, H = innerHeight, marks = [];
+    if (!main || [...document.querySelectorAll("[role='dialog'], .modal.in, dialog[open]")].some(d => { const b = d.getBoundingClientRect(); return b.width * b.height > W * H * 0.08 && d.checkVisibility({ visibilityProperty: true, opacityProperty: true }); })) return;
+    const edge = main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft);
+    for (const [x, y] of [[12, H * 0.35], [12, H * 0.9], [W * 0.45, 5]]) for (const el of document.elementsFromPoint(x, y)) {
+      if (el === root || el === document.body || main.contains(el) || el.contains(main) || el.matches("img, video, canvas, ly-bar")) continue;
+      const b = el.getBoundingClientRect(), side = y > 5 && b.left < 13 && b.width > 120 && b.width < W * 0.4 && b.height > H * 0.5, top = y === 5 && b.width > W * 0.7 && b.height < 130;
+      if (!side && !top) continue;
+      const c = rgb(el), solid = c && c.a > 0.5 && Math.max(c.r, c.g, c.b) < 70;
+      marks.push([el, side, solid && (side && b.right > edge + 10 ? "data-ly-over" : "data-ly-clear")]);
+    }
+    for (const [el, side, a] of marks) { if (side) el.setAttribute("data-ly-side", ""); if (a) el.setAttribute(a, ""); }
+    const menu = marks.find(m => m[1])?.[0];
+    if (!menu) return;
+    const here = location.pathname.replace(/^\/[a-z]{2}(?=\/)/, "").replace(/\/$/, "");
+    const links = [...menu.querySelectorAll("a[href]")].map(a => [a, a.getBoundingClientRect()]);
+    for (const [a, b] of links) {
+      a.toggleAttribute("data-ly-here", b.height > 20 && b.height < 60 && a.pathname.replace(/^\/[a-z]{2}(?=\/)/, "").replace(/\/$/, "") === here);
+      if (b.width > 120 && b.height > 90 && a.querySelector("img")) a.setAttribute("data-ly-gone", "");
+    }
+  }
+  // Blue buttons and number badges
+  function blues() {
+    const list = [...document.querySelectorAll("button, a[class*='btn'], a[class*='bg-'], [class*='badge' i], [class*='notification' i], [data-ly-side] a span, [data-ly-side] a div")].filter(e => !e.hasAttribute("data-ly-blue") && !e.closest("[data-ly-card]")).slice(0, 400);
+    for (const e of list.filter(e => { const c = rgb(e); return c && c.a > 0.8 && c.b > 170 && c.b - c.r > 80 && c.b - c.g > 40; })) e.setAttribute("data-ly-blue", "");
   }
   // Roblox renames things often, so big solid panels are found by looking, not only by name.
   // Reads everything first and changes it after, so the browser lays the page out only once.
@@ -93,7 +124,7 @@
     visit(main, 9);
     for (const [c, a] of marks) c.setAttribute(a, "");
   }
-  let fresh = [], queued = false, cleared = 0;
+  let fresh = [], queued = false, cleared = 0, framed = 0;
   const later = list => {
     for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && n.localName !== "ly-bar") fresh.push(n);
     if (queued || !fresh.length) return;
@@ -104,6 +135,7 @@
       fresh = [];
       if (!look?.on || !now.length) return;
       if (now.length > 60) scan(document.body); else for (const n of now) scan(n);
+      if (performance.now() - framed > 900 && now.some(n => n.childElementCount)) { framed = performance.now(); if (look.seeThrough) frameOf(); if (look.effects) blues(); }
       // big panels only matter when something big arrived
       if (look.seeThrough && performance.now() - cleared > 700 && now.some(n => n.childElementCount && n.closest("#container-main") && !n.closest("ul"))) { cleared = performance.now(); clear(); }
     }, { timeout: 400 });
@@ -184,6 +216,6 @@
     refresh();
     bar();
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
-    for (const ms of [800, 2500, 6000]) setTimeout(() => look?.on && look.seeThrough && clear(), ms);
+    for (const ms of [800, 2500, 6000]) setTimeout(refresh, ms);
   });
 })();

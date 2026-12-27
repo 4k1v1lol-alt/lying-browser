@@ -117,6 +117,11 @@ function drawer() {
     el("h3", { textContent: "Roblox" }),
     check("Use my background on Roblox", P.getBoolPref("lying.roblox", true), v => { P.setBoolPref("lying.roblox", v); drawer(); }),
     ...(P.getBoolPref("lying.roblox", true) ? [check("Animations and effects", P.getBoolPref("lying.robloxEffects", true), v => P.setBoolPref("lying.robloxEffects", v))] : []),
+    el("h3", { textContent: "Password" }),
+    ...(Lock.on ? [
+      pick("Ask again after", Lock.minutes, [[1, "1 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"], [60, "1 hour"]], v => P.setIntPref("lying.lock.minutes", +v), "Without using Lying. Watching a video counts as using it."),
+      el("div", { className: "wrap" }, btn("Lock now", () => Lock.lock()), btn("Change password", () => askPassword("change")), btn("Turn off", () => askPassword("off"))),
+    ] : [el("p", { className: "foot", textContent: "Lying opens for anyone on this PC right now." }), btn("Set a password", () => askPassword("new"))]),
     el("h3", { textContent: "Privacy and memory" }),
     check("Erase everything when I close it", P.getBoolPref("privacy.sanitize.sanitizeOnShutdown"), v => P.setBoolPref("privacy.sanitize.sanitizeOnShutdown", v), "Turn off to stay logged in to sites"),
     check("Hide my time zone", P.getStringPref("privacy.fingerprintingProtection.overrides", "").includes("JSDateTimeUTC"), v => P.setStringPref("privacy.fingerprintingProtection.overrides", v ? "+JSDateTimeUTC" : ""), "Times on some sites will look wrong"),
@@ -156,6 +161,33 @@ async function intro() {
 }
 window.playIntro = intro;
 if (chrome.document.documentElement.getAttribute("ly-intro") === "down") intro();
+
+// ---- password ----
+const { Lock } = ChromeUtils.importESModule("chrome://lying/content/lock.sys.mjs");
+// what: "new", "change" or "off"
+function askPassword(what) {
+  const d = $("lock"), field = (id, name) => el("input", { type: "password", id, placeholder: name, ariaLabel: name, autocomplete: "off" }), err = el("p", { className: "err", role: "alert" });
+  const old = what === "new" ? null : field("pw0", "Your password now"), a = what === "off" ? null : field("pw1", what === "new" ? "New password" : "New password"), b = what === "off" ? null : field("pw2", "Same password again");
+  const save = el("button", { className: "b", textContent: what === "off" ? "Turn off" : "Save" });
+  const form = el("form", { onsubmit: async e => {
+    e.preventDefault();
+    if (a && a.value.length < 4) return (err.textContent = "Use at least 4 characters."), a.focus();
+    if (a && a.value !== b.value) return (err.textContent = "Those two don't match."), b.focus();
+    save.disabled = true;
+    try {
+      if (old && !(await Lock.check(old.value))) { err.textContent = Lock.waitLeft() ? `Too many tries. Wait ${Lock.waitLeft()} s.` : "That isn't your password now."; return void old.focus(); }
+      if (a) await Lock.set(a.value); else Lock.clear();
+      P.setBoolPref("lying.lock.asked", true);
+      d.close(); if (!$("drawer").hidden) drawer();
+    } finally { save.disabled = false; }
+  } }, ...[old, a, b].filter(Boolean), err, el("div", { className: "wrap" }, save, btn(what === "new" ? "Not now" : "Cancel", () => { P.setBoolPref("lying.lock.asked", true); d.close(); })));
+  d.replaceChildren(el("h2", { id: "lock-title", textContent: { new: "Lock Lying with a password", change: "Change your password", off: "Turn off the password" }[what] }),
+    el("p", { textContent: what === "off" ? "Anyone on this PC will be able to open Lying." : `Lying asks for it when you open it, and again after ${Lock.minutes} minutes without using it. Pick one you'll remember and don't use anywhere else.` }), form);
+  if (!d.open) d.showModal();
+  (old ?? a).focus();
+}
+window.askPassword = askPassword;
+if (!Lock.on && !P.getBoolPref("lying.lock.asked", false) && P.getBoolPref("lying.importOffered", false)) setTimeout(() => !Lock.locked && askPassword("new"), document.documentElement.classList.contains("intro") || chrome.document.documentElement.hasAttribute("ly-intro") ? 4200 : 600);
 
 // ---- bring over my data ----
 const { Import } = ChromeUtils.importESModule("chrome://lying/content/import.sys.mjs");
