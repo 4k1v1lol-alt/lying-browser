@@ -1,5 +1,5 @@
 {
-  "version": "4.4",
-  "sha256": "70b199a52e66afd1f4e9c61103b40e20fac28263f03ada89161e503bda8df197",
-  "notes": "Fixes the background flickering and the dark flash on new tabs."
+  "version": "4.5",
+  "sha256": "49040a3e08e2368674281f9c776513d94fe1936e5eb74414463ba67d5c3453f9",
+  "notes": "Your background is now full HD, sharper and brighter."
 }

@@ -19,7 +19,7 @@ const ENGINE = "https://product-details.mozilla.org/1.0/firefox_versions.json", 
 const HOME = "chrome://lying/content/home.html", DEFAULT_THEME = "default-theme@mozilla.org", APP_ID = "Lying.Browser";
 
 export const PRESETS = {
-  Blossom: { bg: "#0b0b0c", text: "#f4f4f4", accent: "#ffffff", wall: "blossom", dim: 42 },
+  Blossom: { bg: "#0b0b0c", text: "#f4f4f4", accent: "#ffffff", wall: "blossom", dim: 24 },
   Void: { bg: "#000000", text: "#e8e8e8", accent: "#ffffff", wall: "none", dim: 0 },
   Ash: { bg: "#e4e3e1", text: "#161616", accent: "#161616", wall: "none", dim: 0 },
   Sinner: { bg: "#2a1e09", text: "#f6ead2", accent: "#d9a441", wall: "none", dim: 0 },
@@ -581,6 +581,11 @@ export const Lying = {
 
   start() {
     this.read();
+    // the sharper picture (4.5) needs less darkening; only change it for someone who never moved the slider
+    if (!Services.prefs.getBoolPref("lying.sharp", false)) {
+      Services.prefs.setBoolPref("lying.sharp", true);
+      if (Services.prefs.prefHasUserValue("lying.look") && this.look.wall === "blossom" && this.look.dim === 42) { this.set({ dim: 24 }); this.read(); }
+    }
     try { L10nRegistry.getInstance().registerSources([new L10nFileSource("lying", "app", ["en-US"], "chrome://lying/content/l10n/{locale}/")]); } catch (e) { console.error("Lying brand", e); }
     const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
     sheets.loadAndRegisterSheet(Services.io.newURI("chrome://lying/content/pages.css"), sheets.USER_SHEET);
