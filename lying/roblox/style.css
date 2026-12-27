@@ -7,8 +7,12 @@ html[ly-bg] body.rbx-body { background: var(--ly-veil) !important; }
 html[ly-bg]:not([ly-dark]) body.dark-theme { background: rgb(11 11 12 / .82) !important; }
 html[ly-bg][ly-dark] body.light-theme { background: rgb(255 255 255 / .85) !important; }
 html[ly-bg] :is(#wrap, #container-main, #content, .content, .container-main, .section-content-off, .catalog-header, .search-bars, .spacer, [data-ly-clear]) { background-color: transparent !important; }
-html[ly-bg] body.dark-theme :is(#header.rbx-header, .rbx-left-col, #navigation, .section-content, .container-footer, [data-ly-glass]) { background-color: var(--ly-glass) !important; background-image: none !important; border-color: var(--ly-line) !important; }
-html[ly-bg] body.dark-theme #header.rbx-header { background-color: var(--ly-bar) !important; backdrop-filter: blur(16px); }
+html[ly-bg] body.dark-theme :is(.section-content, .container-footer, [data-ly-glass]) { background-color: var(--ly-glass) !important; background-image: none !important; border-color: var(--ly-line) !important; }
+html[ly-bg] body.dark-theme :is(#header.rbx-header, .rbx-left-col, #navigation) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+/* only once something scrolls underneath: blur it, so the bar stays readable without a black strip */
+html[ly-bg][ly-scrolled] body.dark-theme #header.rbx-header { backdrop-filter: blur(9px) brightness(.55); }
+html[ly-bg] body.dark-theme :is(#chat-container, .chat-container) :is(.chat-windows-header, .chat-header, .chat-main, .chat-body, .dialog-container, .dialog-main) { background-color: var(--ly-bar) !important; border-color: var(--ly-line) !important; }
+html[ly-bg] body.dark-theme :is(.friends-carousel-tile, [class*="friends-carousel"], [data-ly-card="face"]) :is(button, .add-friends-icon-container, .thumbnail-2d-container, .avatar-card-image) { background-color: rgb(255 255 255 / .07) !important; }
 html[ly-bg] body.dark-theme :is(.rbx-tabs-horizontal .rbx-tab, .rbx-tab-heading, .rbx-tabs-horizontal > ul) { background-color: transparent !important; }
 html[ly-bg] :is(.alert, .sg-system-feedback .alert):not(.on) { visibility: hidden; } /* Roblox parks this behind its solid header */
 html[ly-bg] body.dark-theme .rbx-left-col :is(ul, li, a, div) { background-color: transparent; }
@@ -23,17 +27,17 @@ html[ly-bg] body.dark-theme .navbar-search .input-field { background-color: rgb(
 html[ly-fx] :is(h1, h2, .container-header h3) { font-family: "Ly Klee", "Builder Sans", system-ui !important; font-weight: 400 !important; letter-spacing: -.01em; }
 html[ly-fx] #content h1 { font-size: clamp(34px, 3.4vw, 46px) !important; line-height: 1.2 !important; }
 html[ly-fx] [data-ly-rise] { animation: ly-rise 1s cubic-bezier(.16, 1, .3, 1) backwards; }
-@keyframes ly-rise { from { transform: translateY(70%); opacity: 0; clip-path: inset(0 0 100% 0); } to { transform: none; opacity: 1; clip-path: inset(-20% -20% -20% -20%); } }
+@keyframes ly-rise { from { transform: translateY(60%); opacity: 0; } }
 
-html[ly-fx] [data-ly-card] { position: relative; transition: translate .5s cubic-bezier(.22, 1, .36, 1); }
+html[ly-fx] [data-ly-card] { position: relative; }
 html[ly-fx] [data-ly-in] { animation: ly-deal .9s cubic-bezier(.16, 1, .3, 1) backwards; animation-delay: calc(var(--ly-i, 0) * 45ms); }
-@keyframes ly-deal { from { opacity: 0; translate: 0 38px; scale: .94; } }
+@keyframes ly-deal { from { opacity: 0; transform: translateY(34px); } }
 html[ly-fx] [data-ly-tilt] { z-index: 5; will-change: transform; transform: perspective(700px) rotateX(var(--ly-rx, 0deg)) rotateY(var(--ly-ry, 0deg)) scale(var(--ly-s, 1)); }
 /* soft light behind the card, following the mouse */
 html[ly-fx] [data-ly-tilt]::before { content: ""; position: absolute; inset: -42%; z-index: -1; pointer-events: none; border-radius: 50%; opacity: var(--ly-g, 0); background: radial-gradient(closest-side, color-mix(in srgb, var(--ly-accent) 62%, transparent), color-mix(in srgb, var(--ly-accent) 20%, transparent) 55%, transparent); translate: var(--ly-lx, 0) var(--ly-ly, 0); }
 /* and a shine on the picture itself */
 html[ly-fx] [data-ly-tilt]::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 10px; opacity: var(--ly-g, 0); background: radial-gradient(130px circle at var(--ly-mx, 50%) var(--ly-my, 50%), rgb(255 255 255 / .1), transparent 75%); mix-blend-mode: soft-light; outline: 1.2px solid rgb(255 255 255 / .4); outline-offset: 5px; }
-html[ly-fx] [data-ly-card] :is(.game-card-thumb-container, .thumbnail-2d-container) { border-radius: 10px; }
+html[ly-fx] [data-ly-card=""] :is(.game-card-thumb-container, .game-card-thumb) { border-radius: 10px; }
 /* Roblox darkens pictures under the mouse; here they light up instead */
 html[ly-fx] [data-ly-card] :is(.game-card-thumb-container, .thumbnail-2d-container, .game-card-link, .item-card-thumb-container, .featured-game-icon-container):is(:hover, :hover *)::before, html[ly-fx] [data-ly-card] :is(.game-card-thumb-container, .thumbnail-2d-container, .game-card-link, .item-card-thumb-container, .featured-game-icon-container)::after { background: none !important; box-shadow: none !important; }
 html[ly-fx] [data-ly-card="face"][data-ly-tilt]::after { border-radius: 14px; }
@@ -50,9 +54,9 @@ ly-bar { position: fixed; top: 0; right: 0; bottom: 0; width: 18px; z-index: 200
 html:not([ly-fx][ly-bar]) ly-bar { display: none; }
 ly-bar::before { content: ""; position: absolute; inset: 0 8.5px 0 auto; width: 1px; background: linear-gradient(#0000, #ffffff40 8% 92%, #0000); }
 ly-bar[on], ly-bar:hover { opacity: 1; }
-ly-bar i, ly-bar b { position: absolute; top: 0; right: 7px; width: 4px; border-radius: 9px; will-change: transform; }
+ly-bar i, ly-bar b { position: absolute; top: 0; right: 7px; width: 4px; border-radius: 9px; will-change: transform; contain: strict; }
 ly-bar i { background: linear-gradient(#ffffff8c, #fff 45% 55%, #ffffff8c); box-shadow: 0 0 0 1px #0004, 0 0 12px 1px #ffffff80; transition: box-shadow .4s; }
 ly-bar:hover i { box-shadow: 0 0 0 1px #0004, 0 0 18px 2px #ffffffb3; }
-ly-bar b { height: 130px; width: 3px; right: 7.5px; opacity: 0; transform-origin: top; filter: blur(1px); background: linear-gradient(#ffffffd9, #0000); }
+ly-bar b { height: 130px; width: 3px; right: 7.5px; opacity: 0; transform-origin: top; background: linear-gradient(#ffffffd9, #0000); }
 
 @media (prefers-reduced-motion: reduce) { html[ly-fx] :is([data-ly-in], [data-ly-rise]) { animation: none; } }

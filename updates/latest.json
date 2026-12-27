@@ -1,5 +1,5 @@
 {
-  "version": "4.1",
-  "sha256": "2f8956a7481c48de6c52c7e87fb0a3a29000546aee13cd175c8c4402a5e82aa4",
-  "notes": "Much less memory: the moving background has its own process, and Lying steps in when memory gets high."
+  "version": "4.2",
+  "sha256": "74621b42b3c7375918abd41cb7bce957e6a34ba3399aa781ed9073ea5b0cb2a0",
+  "notes": "Roblox: no more black bars, round friends, smoother scrolling. Lying uses less memory."
 }

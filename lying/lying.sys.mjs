@@ -210,12 +210,12 @@ export const Lying = {
   },
 
   // ---- memory: tabs you haven't looked at for a while are put to sleep ----
-  sleepTabs(now = Date.now(), mins = Services.prefs.getIntPref("lying.sleepMinutes", 30)) {
+  sleepTabs(now = Date.now(), mins = Services.prefs.getIntPref("lying.sleepMinutes", 15), most = Infinity) {
     let n = 0;
     if (!mins) return n;
     for (const win of this.windows()) {
       const idle = win.gBrowser.tabs.filter(t => t.linkedPanel && !t.selected && !t.multiselected && !t.pinned && !t.soundPlaying && !t.hasAttribute("sharing") && !t.pictureinpicture
-        && !t.hasAttribute("busy") && now - t.lastAccessed > mins * 60000 && /^https?:/.test(t.linkedBrowser.currentURI.spec));
+        && !t.hasAttribute("busy") && now - t.lastAccessed > mins * 60000 && /^https?:/.test(t.linkedBrowser.currentURI.spec)).sort((a, b) => a.lastAccessed - b.lastAccessed).slice(0, most - n);
       for (const t of idle) win.gBrowser.prepareDiscardBrowser(t).then(() => win.gBrowser.discardBrowser(t)).catch(() => {});
       n += idle.length;
     }
@@ -334,8 +334,8 @@ export const Lying = {
   },
   // ---- memory guard: every 30 s, look at what each part uses and step in before it gets out of hand ----
   resting: false, restarts: [], memory: { total: 0, parts: [], peak: null }, still: false, warned: new Map(),
-  limit() { // MB: a third of the PC's memory, between 2.5 and 6 GB
-    return Services.prefs.getIntPref("lying.memoryLimit", 0) || Math.max(2500, Math.min(6000, Services.sysinfo.getProperty("memsize") / 1048576 / 3));
+  limit() { // MB: an eighth of the PC's memory, between 1.5 and 3 GB
+    return Services.prefs.getIntPref("lying.memoryLimit", 0) || Math.max(1500, Math.min(3000, Services.sysinfo.getProperty("memsize") / 1048576 / 8));
   },
   async measure() {
     const info = await ChromeUtils.requestProcInfo(), ram = Services.sysinfo.getProperty("memsize"), mb = b => (b > 0 && b < ram * 2 ? Math.round(b / 1048576) : 0), KIND = { gpu: "graphics", rdd: "video", extension: "add-ons", socket: "network", file: "moving background", utility: "sound and helpers" };
@@ -354,8 +354,8 @@ export const Lying = {
       else { await this.freshVideo(); did.push(`restarted the moving background (${size("file")} MB)`); }
     }
     if (total < limit) return note();
-    // tabs you aren't looking at, oldest first, whatever the sleep setting says
-    const n = this.sleepTabs(Date.now(), 1);
+    // up to three tabs you haven't looked at for a while, oldest first, whatever the sleep setting says
+    const n = this.sleepTabs(Date.now(), 2, 3);
     if (n) did.push(`put ${n} tabs to sleep`);
     // the moving background lives in these two
     if (!this.still && (size("browser") > limit * 0.4 || size("gpu") > limit * 0.3)) {

@@ -14,7 +14,7 @@
     const flag = (k, on) => root.toggleAttribute(k, !!on);
     flag("ly-bg", l.on && l.seeThrough); flag("ly-dark", l.dark); flag("ly-fx", l.on && l.effects);
     const s = root.style;
-    s.setProperty("--ly-veil", mix(l.bg, l.picture ? 0.4 : 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
+    s.setProperty("--ly-veil", mix(l.bg, l.picture ? 0.3 : 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
     s.setProperty("--ly-bar", mix(l.bg, 0.8)); s.setProperty("--ly-line", mix(l.text, 0.13)); s.setProperty("--ly-accent", l.accent);
     if (document.body) refresh();
   }
@@ -25,7 +25,8 @@
   browser.runtime.onMessage.addListener(l => { if (l?.bg) use(l); });
 
   // ---- cards and headings slide in the first time they come into view ----
-  const row = new WeakMap(); // how many of its neighbours appeared at the same moment
+  let down = false; // scrolled away from the top
+  const moved = new WeakSet(), row = new WeakMap(); // how many of its neighbours appeared at the same moment
   const seen = new IntersectionObserver(list => {
     const now = performance.now();
     for (const e of list) {
@@ -35,6 +36,16 @@
       if (r) r.t = now;
       seen.unobserve(el);
       if (calm.matches) continue;
+      if (down) { // further down the page, a whole row moves as one: far less work while scrolling
+        let line = p;
+        while (line.offsetWidth > innerWidth && line.parentElement) line = line.parentElement;
+        if (moved.has(line) || el.matches("h1, h2, h3")) continue;
+        moved.add(line);
+        line.style.setProperty("--ly-i", 0);
+        line.setAttribute("data-ly-in", "");
+        line.addEventListener("animationend", ev => ev.target === line && line.removeAttribute("data-ly-in"));
+        continue;
+      }
       const kind = el.matches("h1, h2, h3") ? "data-ly-rise" : "data-ly-in";
       el.style.setProperty("--ly-i", Math.min(i, 12));
       el.setAttribute(kind, "");
@@ -47,39 +58,56 @@
     for (let up; (up = c?.parentElement?.closest(CARDS)); ) c = up; // the outermost one
     return c && !c.closest(SKIP) && (c.matches(CARDS) || c.querySelector("img")) ? c : null;
   }
+  function scan(scope) {
+    if (!look.effects) return;
+    const found = new Set(), some = scope.matches?.(`${CARDS}, ${LINKS}`) ? [scope] : [];
+    for (const el of [...some, ...scope.querySelectorAll(`${CARDS}, ${LINKS}`)]) {
+      if (el.hasAttribute("data-ly-card")) continue;
+      const c = cardOf(el);
+      if (c && !c.hasAttribute("data-ly-card") && !c.parentElement.closest("[data-ly-card]")) found.add(c);
+    }
+    for (const c of found) { c.setAttribute("data-ly-card", c.matches("[class*='friend'], .avatar-card-container, a[href*='/users/']") ? "face" : ""); seen.observe(c); }
+    for (const h of scope.querySelectorAll(":is(h1, h2, h3):not([data-ly-h])")) if (h.closest("#container-main")) { h.setAttribute("data-ly-h", ""); if (!h.closest("[data-ly-card]")) seen.observe(h); }
+  }
   function refresh() {
     if (!look?.on) return;
-    if (look.effects) {
-      const found = new Set();
-      for (const el of document.querySelectorAll(`${CARDS}, ${LINKS}`)) {
-        if (el.hasAttribute("data-ly-card")) continue;
-        const c = cardOf(el);
-        if (c && !c.hasAttribute("data-ly-card") && !c.parentElement.closest("[data-ly-card]")) found.add(c);
-      }
-      for (const c of found) { c.setAttribute("data-ly-card", c.matches("[class*='friend'], .avatar-card-container, a[href*='/users/']") ? "face" : ""); seen.observe(c); }
-      for (const h of document.querySelectorAll("#container-main :is(h1, h2, h3):not([data-ly-h])")) { h.setAttribute("data-ly-h", ""); if (!h.closest("[data-ly-card]")) seen.observe(h); }
-    }
+    scan(document.body);
     if (look.seeThrough) clear();
   }
   // Roblox renames things often, so big solid panels are found by looking, not only by name.
+  // Reads everything first and changes it after, so the browser lays the page out only once.
   function clear() {
-    const W = innerWidth, H = innerHeight, main = document.querySelector("#container-main") || document.body;
+    const W = innerWidth, H = innerHeight, main = document.querySelector("#container-main") || document.body, marks = [];
     const visit = (el, deep) => {
       for (const c of el.children) {
-        if (c.matches(`script, style, img, video, canvas, iframe, ${CARDS}, ${SKIP}`)) continue;
-        const r = c.getBoundingClientRect(), size = (r.width * r.height) / (W * H);
+        if (c.matches(`script, style, img, video, canvas, iframe, ul, ${CARDS}, ${SKIP}`)) continue;
+        const b = c.getBoundingClientRect(), size = (b.width * b.height) / (W * H);
         if (size && size < 0.12) continue;
-        if (!c.hasAttribute("data-ly-clear") && !c.hasAttribute("data-ly-glass") && size) {
+        if (size && !c.hasAttribute("data-ly-clear") && !c.hasAttribute("data-ly-glass")) {
           const m = getComputedStyle(c).backgroundColor.match(/[\d.]+/g);
-          if (m && (m[3] ?? 1) > 0.9 && Math.max(m[0], m[1], m[2]) - Math.min(m[0], m[1], m[2]) < 14 && +m[0] < 70) c.setAttribute(size > 0.55 ? "data-ly-clear" : "data-ly-glass", "");
+          if (m && (m[3] ?? 1) > 0.9 && Math.max(m[0], m[1], m[2]) - Math.min(m[0], m[1], m[2]) < 14 && +m[0] < 70) marks.push([c, size > 0.55 ? "data-ly-clear" : "data-ly-glass"]);
         }
         if (deep) visit(c, deep - 1);
       }
     };
     visit(main, 9);
+    for (const [c, a] of marks) c.setAttribute(a, "");
   }
-  let queued = false;
-  const later = () => { if (!queued) { queued = true; setTimeout(() => { queued = false; refresh(); }, 150); } };
+  let fresh = [], queued = false, cleared = 0;
+  const later = list => {
+    for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1 && n.localName !== "ly-bar") fresh.push(n);
+    if (queued || !fresh.length) return;
+    queued = true;
+    requestIdleCallback(() => {
+      queued = false;
+      const now = fresh.filter(n => n.isConnected);
+      fresh = [];
+      if (!look?.on || !now.length) return;
+      if (now.length > 60) scan(document.body); else for (const n of now) scan(n);
+      // big panels only matter when something big arrived
+      if (look.seeThrough && performance.now() - cleared > 700 && now.some(n => n.childElementCount && n.closest("#container-main") && !n.closest("ul"))) { cleared = performance.now(); clear(); }
+    }, { timeout: 400 });
+  };
 
   // ---- cards lean toward the mouse, like the ones on lying.info ----
   let card = null, frame = 0;
@@ -119,33 +147,43 @@
     const el = document.createElement("ly-bar"), dot = document.createElement("i"), tail = document.createElement("b"), page = () => document.scrollingElement;
     el.append(tail, dot);
     root.append(el);
-    let y = 0, v = 0, run = 0, hide = 0, grab = null;
-    const sizes = () => { const s = page(), H = innerHeight, all = s.scrollHeight, h = Math.max(46, (H * H) / all); return { s, H, all, h, can: all > H + 4 }; };
-    const move = () => {
-      const { s, H, all, h, can } = sizes();
-      root.toggleAttribute("ly-bar", can);
-      const to = can ? (s.scrollTop / (all - H)) * (H - h) : 0;
-      v = v * 0.72 + (to - y) * 0.13; y += v;
-      dot.style.height = h + "px";
-      dot.style.transform = `translateY(${y.toFixed(1)}px) scaleY(${(1 + Math.min(0.5, Math.abs(v) / 60)).toFixed(3)})`;
-      tail.style.opacity = Math.min(0.8, Math.abs(v) / 14).toFixed(2);
-      tail.style.transform = v > 0 ? `translateY(${y.toFixed(1)}px) scaleY(-${Math.min(1, v / 18).toFixed(2)})` : `translateY(${(y + h).toFixed(1)}px) scaleY(${Math.min(1, -v / 18).toFixed(2)})`;
-      run = Math.abs(v) > 0.05 || Math.abs(to - y) > 0.3 ? requestAnimationFrame(move) : 0;
+    let y = 0, v = 0, run = 0, hide = 0, grab = null, size = { H: 1, all: 1, h: 46, can: false }, top = 0, shown = false;
+    const sizes = () => ({ s: page(), ...size });
+    const measure = () => {
+      const H = innerHeight, all = page().scrollHeight, h = Math.round(Math.max(46, (H * H) / all));
+      if (h !== size.h || !dot.style.height) dot.style.height = h + "px";
+      size = { H, all, h, can: all > H + 4 };
+      root.toggleAttribute("ly-bar", size.can);
     };
-    const wake = () => { if (!look?.effects) return; el.setAttribute("on", ""); clearTimeout(hide); hide = setTimeout(() => el.removeAttribute("on"), 1300); if (!run) run = requestAnimationFrame(move); };
+    const move = () => {
+      const { H, all, h, can } = size, to = can ? (top / (all - H)) * (H - h) : 0;
+      v = v * 0.72 + (to - y) * 0.13; y += v;
+      const fast = Math.abs(v);
+      dot.style.transform = `translateY(${y.toFixed(1)}px)`;
+      if (fast > 1.5 || shown) { shown = fast > 1.5; tail.style.opacity = shown ? Math.min(0.8, fast / 14).toFixed(2) : 0; if (shown) tail.style.transform = v > 0 ? `translateY(${y.toFixed(1)}px) scaleY(-${Math.min(1, v / 18).toFixed(2)})` : `translateY(${(y + h).toFixed(1)}px) scaleY(${Math.min(1, -v / 18).toFixed(2)})`; }
+      run = fast > 0.05 || Math.abs(to - y) > 0.3 ? requestAnimationFrame(move) : 0;
+    };
+    const wake = () => {
+      top = scrollY;
+      if (top > 8 !== down) { down = top > 8; root.toggleAttribute("ly-scrolled", down); }
+      if (!look?.effects) return;
+      if (!hide) el.setAttribute("on", "");
+      clearTimeout(hide); hide = setTimeout(() => { hide = 0; el.removeAttribute("on"); }, 1300);
+      if (!run) run = requestAnimationFrame(move);
+    };
     addEventListener("scroll", wake, { passive: true });
-    addEventListener("resize", wake);
-    new ResizeObserver(wake).observe(document.body);
+    new ResizeObserver(() => { measure(); wake(); }).observe(document.body);
+    addEventListener("resize", measure);
     el.addEventListener("pointerdown", e => { const { s, H, all, h } = sizes(); e.preventDefault(); if (e.clientY < y || e.clientY > y + h) s.scrollTo({ top: ((e.clientY - h / 2) / (H - h)) * (all - H), behavior: "smooth" }); grab = { at: e.clientY, top: s.scrollTop }; el.setPointerCapture(e.pointerId); });
     el.addEventListener("pointermove", e => { if (!grab || !(e.buttons & 1)) return; const { H, all, h } = sizes(); if (Math.abs(e.clientY - grab.at) > 2) scrollTo({ top: grab.top + ((e.clientY - grab.at) / (H - h)) * (all - H), behavior: "instant" }); });
     el.addEventListener("pointerup", () => { grab = null; });
-    wake();
+    measure(); wake();
   }
 
   addEventListener("DOMContentLoaded", () => {
     refresh();
     bar();
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
-    addEventListener("load", later);
+    for (const ms of [800, 2500, 6000]) setTimeout(() => look?.on && look.seeThrough && clear(), ms);
   });
 })();
