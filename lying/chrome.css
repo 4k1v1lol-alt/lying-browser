@@ -14,7 +14,7 @@
   /* one picture behind the whole window */
   :root[lying] body { background: var(--ly-wall) 50% 50% / cover no-repeat var(--ly-bg) !important; }
   :root[lying] body { isolation: isolate; }
-  .browserContainer:has(> .browserStack > browser[transparent]) { background: none !important; }
+  :root[lying] .browserContainer { background: none !important; }
   #lying-back { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   #lying-back > browser { width: 100%; height: 100%; pointer-events: none; -moz-user-focus: none; }
   #lying-back::after { content: ""; position: absolute; inset: 0; background: var(--ly-dim); }

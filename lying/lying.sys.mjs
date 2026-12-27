@@ -171,7 +171,7 @@ export const Lying = {
       for (const [k, v] of Object.entries({ type: "content", remote: "true", remoteType: "file", maychangeremoteness: "false", disableglobalhistory: "true", disablecontextmenu: "true", tabindex: "-1", "aria-hidden": "true", messagemanagergroup: "lying-back", transparent: "true" })) b.setAttribute(k, v);
       back.append(b);
       doc.body.prepend(back);
-      b.fixupAndLoadURIString(PathUtils.toFileURI(page.path) + "#" + encodeURIComponent(url), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+      b._lyPage = PathUtils.toFileURI(page.path) + "#" + encodeURIComponent(url); // play() below opens it
       if (!win._lyPlay) {
         win._lyPlay = () => this.play(win);
         win.gBrowser?.tabContainer.addEventListener("TabSelect", win._lyPlay);
@@ -187,10 +187,12 @@ export const Lying = {
     return { on: P.getBoolPref("lying.roblox", true), effects: P.getBoolPref("lying.robloxEffects", true), seeThrough: this.themed(), dark: isDark(l.bg), picture: !!(this.wallUrl() || this.videoUrl()), bg: l.bg, text: l.text, accent: l.accent };
   },
   seeThroughTab(b) {
-    const on = this.onRoblox(b) && this.themed();
+    const on = (this.onRoblox(b) || !!b.currentURI?.spec.startsWith(HOME)) && this.themed();
     if (on || b._lyClear) { b.toggleAttribute("transparent", on); b._lyClear = on; }
   },
   watchRoblox(win) {
+    // see-through from the first moment, or a new tab shows up dark before the background does
+    win.gBrowser.tabContainer.addEventListener("TabBrowserInserted", e => this.themed() && e.target.linkedBrowser.setAttribute("transparent", "true"));
     win.gBrowser.addTabsProgressListener({ onLocationChange: (b, progress) => { if (progress.isTopLevel) { this.seeThroughTab(b); this.play(win); } } });
   },
   async installRoblox() {
@@ -213,8 +215,10 @@ export const Lying = {
     const home = win.gBrowser?.selectedBrowser.currentURI?.spec.startsWith(HOME);
     const hidden = win.windowState === win.STATE_MINIMIZED || win.isFullyOccluded || win.document.documentElement.hasAttribute("inDOMFullscreen"); // a full-screen video covers it
     const on = l.motion && (home || l.everywhere || this.onRoblox(win.gBrowser?.selectedBrowser)) && !hidden && !saving;
-    b.docShellIsActive = on;
+    if (b.hasAttribute("moving") === on && b._lySet) return;
+    b._lySet = true;
     b.toggleAttribute("moving", on);
+    b.fixupAndLoadURIString(b._lyPage + (on ? "" : "|still"), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY });
   },
 
   *windows() { for (const w of Services.wm.getEnumerator("navigator:browser")) if (w.gBrowser && !w.closed) yield w; },

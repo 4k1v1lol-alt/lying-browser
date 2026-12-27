@@ -1,5 +1,5 @@
 {
-  "version": "4.3",
-  "sha256": "6b2253ce47ac8a5fc5f0f48283142c0d59205f5162b611e54eb37a35670405d3",
-  "notes": "Lying writes itself out when you open it."
+  "version": "4.4",
+  "sha256": "70b199a52e66afd1f4e9c61103b40e20fac28263f03ada89161e503bda8df197",
+  "notes": "Fixes the background flickering and the dark flash on new tabs."
 }
