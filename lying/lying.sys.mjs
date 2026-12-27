@@ -31,7 +31,7 @@ export const PRESETS = {
 };
 export const FONTS = { Klee: "klee-one", Caveat: "caveat", Serif: "instrument-serif", Grotesk: "hanken-grotesk", Mono: "jetbrains-mono", Pixel: "silkscreen", Gothic: "pirata-one", System: "" };
 export const DEFAULTS = {
-  ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, savePower: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, center: true,
+  ...PRESETS.Blossom, wallFile: "", motion: true, everywhere: true, savePower: true, font: "Klee", titleFont: "Caveat", tabs: "pill", round: 12, corners: 16, center: true,
   title: "lying", intro: true, clock: false, petals: false, showLinks: true, links: [{ name: "DuckDuckGo", url: "https://duckduckgo.com/" }, { name: "YouTube", url: "https://www.youtube.com/" }, { name: "Discord", url: "https://discord.com/app" }, { name: "lying.info", url: "https://www.lying.info/" }],
   css: "",
 };
@@ -55,7 +55,7 @@ export const Lying = {
       else if (k === "wall") { if (["none", "blossom", "file"].includes(v)) o[k] = v; }
       else if (k === "links") { if (Array.isArray(v)) o[k] = v.filter(l => /^https?:\/\//i.test(l?.url)).slice(0, 24).map(l => ({ name: String(l.name).slice(0, 40), url: String(l.url) })); }
       else if (k === "wallFile") { if (/^wallpaper-\d+\.[a-z0-9]+$/.test(v)) o[k] = v; }
-      else if (k === "round" || k === "dim") { if (Number.isFinite(+v)) o[k] = Math.max(0, Math.min(k === "dim" ? 90 : 24, +v)); }
+      else if (k === "round" || k === "dim" || k === "corners") { if (Number.isFinite(+v)) o[k] = Math.max(0, Math.min(k === "dim" ? 90 : 24, +v)); }
       else if (Object.hasOwn(DEFAULTS, k) && typeof v === typeof DEFAULTS[k]) o[k] = v;
     }
     return o;
@@ -92,7 +92,7 @@ export const Lying = {
       "--ly-panel": mix(l.bg, dark ? "#ffffff" : "#ffffff", dark ? 0.06 : 0.45), "--ly-glass": alpha(l.bg, url ? 0.55 : 0.0), "--ly-field": url ? alpha(l.bg, 0.5) : alpha(l.text, 0.08),
       "--ly-dim": alpha(l.bg, l.dim / 100),
       "--ly-wall": still ? `linear-gradient(${alpha(l.bg, l.dim / 100)}, ${alpha(l.bg, l.dim / 100)}), url("${still}")` : "none",
-      "--ly-round": `${l.round}px`, "--ly-font": FONTS[l.font] ? `"Lying ${l.font}", system-ui` : "system-ui",
+      "--ly-round": `${l.round}px`, "--ly-corner": `${l.corners}px`, "--ly-font": FONTS[l.font] ? `"Lying ${l.font}", system-ui` : "system-ui",
       "--ly-title-font": FONTS[l.titleFont] ? `"Lying ${l.titleFont}", system-ui` : "system-ui",
       "color-scheme": dark ? "dark" : "light",
     };
@@ -135,6 +135,16 @@ export const Lying = {
       win._lyCss = css;
     }
   },
+  // ---- rounded window: four small dark pieces on top of everything, so any website is rounded too ----
+  // Windows 11 rounds a window by itself unless it is maximized.
+  corners(win) {
+    const doc = win.document, box = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    box.id = "lying-corners";
+    for (let i = 0; i < 4; i++) box.append(doc.createElementNS("http://www.w3.org/1999/xhtml", "i"));
+    doc.body.append(box);
+    if (Services.appinfo.OS === "WINNT" && Number(Services.sysinfo.getProperty("build", "0")) >= 22000) doc.documentElement.setAttribute("ly-own-corners", "");
+  },
+
   // ---- opening animation: once, when the browser starts on the home page ----
   introAt: 0,
   prepareIntro(win) {
@@ -608,6 +618,7 @@ export const Lying = {
         u.loadSheetUsingURIString("chrome://lying/content/chrome.css", u.USER_SHEET);
         this.brandWindow(subject);
         this.applyWindow(subject);
+        this.corners(subject);
         Lock.guard(subject);
         if (Lock.locked) Lock.cover(subject);
         this.prepareIntro(subject);

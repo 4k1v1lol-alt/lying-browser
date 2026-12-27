@@ -24,8 +24,18 @@
   :root[lying] #tabbrowser-tabbox, :root[lying] #tabbrowser-tabpanels { background: none !important; outline: 0 !important; box-shadow: none !important; }
   :root[lying] #nav-bar { padding: 2px 4px 6px !important; }
 
+  /* rounded window */
+  #lying-corners { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; display: none; }
+  :root[lying] #lying-corners { display: block; }
+  :root:is([sizemode="fullscreen"], [inDOMFullscreen]) #lying-corners, :root[ly-own-corners]:not([sizemode="maximized"]) #lying-corners { display: none; }
+  #lying-corners i { position: absolute; width: var(--ly-corner); height: var(--ly-corner); background: radial-gradient(circle at 100% 100%, #0000 calc(var(--ly-corner) - .6px), #000 calc(var(--ly-corner) + .1px)); }
+  #lying-corners i:nth-child(1) { top: 0; left: 0; }
+  #lying-corners i:nth-child(2) { top: 0; right: 0; transform: scaleX(-1); }
+  #lying-corners i:nth-child(3) { bottom: 0; left: 0; transform: scaleY(-1); }
+  #lying-corners i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
+
   /* password screen */
-  :root[ly-locked] body > *:not(#ly-lock, #lying-back), :root[ly-locked] #urlbar, :root[ly-locked] #urlbar * { visibility: hidden !important; }
+  :root[ly-locked] body > *:not(#ly-lock, #lying-back, #lying-corners), :root[ly-locked] #urlbar, :root[ly-locked] #urlbar * { visibility: hidden !important; }
   :root[ly-locked] .titlebar-buttonbox-container, :root[ly-locked] .titlebar-buttonbox-container * { visibility: visible !important; }
   :root[ly-locked] #lying-back::after { background: color-mix(in srgb, var(--ly-bg) 55%, transparent) !important; }
   #ly-lock { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; pointer-events: none; font: 16px/1.5 var(--ly-font); color: var(--ly-text); transition: opacity .4s; }

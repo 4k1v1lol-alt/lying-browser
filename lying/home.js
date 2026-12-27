@@ -102,6 +102,7 @@ function drawer() {
     seg("Tab position", side, [[false, "Top"], [true, "Side"]], v => { P.setBoolPref("sidebar.revamp", v); P.setBoolPref("sidebar.verticalTabs", v); }),
     seg("Size", P.getIntPref("browser.uidensity", 0), [[1, "Small"], [0, "Normal"], [2, "Big"]], v => P.setIntPref("browser.uidensity", v)),
     range("round", "Roundness", 24),
+    range("corners", "Window corners", 24),
     pick("Font", l.font, Object.keys(FONTS).map(f => [f, f]), v => set("font", v)),
     check("Center the address bar", l.center, v => set("center", v)),
     pick("Bookmarks bar", P.getStringPref("browser.toolbars.bookmarks.visibility", "always"), [["never", "Hidden"], ["newtab", "New tab only"], ["always", "Always"]], v => P.setStringPref("browser.toolbars.bookmarks.visibility", v)),
