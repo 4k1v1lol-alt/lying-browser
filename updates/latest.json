@@ -1,5 +1,5 @@
 {
-  "version": "5.1",
-  "sha256": "d37b19182716e3b3a9c60e155adcf287a0a37e8465a757ff372729a452cc9f0c",
-  "notes": "The password screen no longer interrupts movies."
+  "version": "5.2",
+  "sha256": "fff6c79600f397efbfe17dc2b6b31134f264eaa065c420021718b1ecb53db748",
+  "notes": "Your pinned extensions stay pinned."
 }

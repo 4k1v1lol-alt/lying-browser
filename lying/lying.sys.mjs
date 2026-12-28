@@ -1,5 +1,6 @@
 // Runs inside Firefox and gives it the Lying look, home page and tab sleeping.
 import { Lock } from "chrome://lying/content/lock.sys.mjs";
+import { Pins } from "chrome://lying/content/pins.sys.mjs";
 import { Stream } from "chrome://lying/content/stream.sys.mjs";
 
 const lazy = {};
@@ -465,7 +466,7 @@ export const Lying = {
   speedReport() {
     const f = this.times.map((t, i) => `${i + 1}. waiting ${t.waiting ?? "?"}, lookup ${t.lookup ?? "?"}, connect ${t.connect ?? "?"}, answer ${t.answer ?? "?"}, finished ${t.finished} ms`);
     return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."]), `Memory now ${this.memory.total} MB, limit ${Math.round(this.limit())}: ${this.memory.parts.slice(0, 7).map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`,
-      ...(this.memory.peak ? [`Most so far ${this.memory.peak.total} MB: ${this.memory.peak.parts.map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`] : []), ...this.memoryLog().map(m => `${new Date(m.at).toLocaleString()}: ${m.total} MB, ${m.did.map(d => d.replace(/^pointed out .*/, "pointed out a big site")).join(", ")}`), `Add-ons: ${this.addons || "?"}`, ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
+      ...(this.memory.peak ? [`Most so far ${this.memory.peak.total} MB: ${this.memory.peak.parts.map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`] : []), ...this.memoryLog().map(m => `${new Date(m.at).toLocaleString()}: ${m.total} MB, ${m.did.map(d => d.replace(/^pointed out .*/, "pointed out a big site")).join(", ")}`), `Add-ons: ${this.addons || "?"}`, Pins.report(), ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
   },
   // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
   blendIn(on) {
@@ -615,6 +616,7 @@ export const Lying = {
     this.read();
     Lock.start();
     Stream.start();
+    try { Pins.start(); } catch (e) { console.error("Lying pins", e); }
     // the sharper picture (4.5) needs less darkening; only change it for someone who never moved the slider
     if (!Services.prefs.getBoolPref("lying.sharp", false)) {
       Services.prefs.setBoolPref("lying.sharp", true);
@@ -647,6 +649,7 @@ export const Lying = {
           lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
           lazy.CustomizableUI.createWidget({ id: "lying-stream", label: "Streamer Mode", tooltiptext: "Streamer Mode: hide personal info (F8)", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: () => Stream.toggle(), onCreated: n => { n.toggleAttribute("checked", Stream.on); } });
         } catch (e) { console.error("Lying button", e); }
+        try { Pins.watch(); } catch (e) { console.error("Lying pins", e); }
       } else if (topic === "sessionstore-windows-restored") {
         if (lazy.CustomizableUI.getPlacementOfWidget("import-button")) lazy.CustomizableUI.removeWidgetFromArea("import-button");
         if (!Services.prefs.getBoolPref("lying.setUp", false)) { // once, so you can still add it back
