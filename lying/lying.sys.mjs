@@ -122,6 +122,7 @@ export const Lying = {
   },
   applyWindow(win) {
     const root = win.document.documentElement, l = this.look, on = this.themed();
+    if (!win._lyShade) { win._lyShade = true; win.gBrowser?.tabContainer.addEventListener("TabSelect", () => root.toggleAttribute("ly-shade", this.themed() && this.onRoblox(win.gBrowser.selectedBrowser))); }
     for (const [k, v] of Object.entries(this.vars())) if (k.startsWith("--")) root.style.setProperty(k, v);
     root.toggleAttribute("lying", on);
     root.setAttribute("ly-tabs", l.tabs);
@@ -227,6 +228,8 @@ export const Lying = {
     look();
   },
   play(win) {
+    // On Roblox the whole window gets a little darker, toolbar included, so there is no line where the page starts
+    win.document.documentElement.toggleAttribute("ly-shade", this.themed() && this.onRoblox(win.gBrowser?.selectedBrowser));
     const b = win.document.querySelector("#lying-back > browser");
     if (!b) return;
     const l = this.look, saving = l.savePower && this.onBattery; // not in another app: the owner wants it moving whenever it can be seen

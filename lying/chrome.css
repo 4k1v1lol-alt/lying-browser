@@ -24,6 +24,10 @@
   :root[lying] #tabbrowser-tabbox, :root[lying] #tabbrowser-tabpanels { background: none !important; outline: 0 !important; box-shadow: none !important; }
   :root[lying] #nav-bar { padding: 2px 4px 6px !important; }
 
+  /* Roblox: one even shade behind the toolbar and the page */
+  :root[lying][ly-wall] body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--ly-bg); opacity: 0; transition: opacity .3s; }
+  :root[lying][ly-wall][ly-shade] body::after { opacity: .42; }
+
   /* rounded window */
   #lying-corners { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; display: none; }
   :root[lying] #lying-corners { display: block; }

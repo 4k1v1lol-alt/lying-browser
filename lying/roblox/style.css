@@ -9,8 +9,10 @@ html[ly-bg][ly-dark] body.light-theme { background: rgb(255 255 255 / .85) !impo
 html[ly-bg] :is(#wrap, #container-main, #content, .content, .container-main, .section-content-off, .catalog-header, .search-bars, .spacer, [data-ly-clear]) { background-color: transparent !important; }
 html[ly-bg] body.dark-theme :is(.section-content, .container-footer, [data-ly-glass]) { background-color: var(--ly-glass) !important; background-image: none !important; border-color: var(--ly-line) !important; }
 html[ly-bg] body.dark-theme :is(#header.rbx-header, .rbx-left-col, .left-nav, #navigation) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
-/* only once something scrolls underneath: blur it, so the bar stays readable without a black strip */
-html[ly-bg][ly-scrolled] body.dark-theme #header.rbx-header { backdrop-filter: blur(9px) brightness(.55); }
+/* only once something scrolls underneath: darken it behind the words (a blur made scrolling slower), fading out at both ends so no line shows */
+html[ly-bg][ly-scrolled] body.dark-theme #header.rbx-header::before { content: ""; position: absolute; inset: 0 0 -16px; z-index: -1; pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--ly-bar) 50%, transparent) 38% 66%, transparent); }
+html[ly-bg] body.dark-theme #header.rbx-header { text-shadow: 0 0 6px #000a, 0 1px 2px #000a; }
+html[ly-bg] body.dark-theme #header [data-ly-blue] { text-shadow: none; }
 html[ly-bg] body.dark-theme :is(#chat-container, .chat-container) :is(.chat-windows-header, .chat-header, .chat-main, .chat-body, .dialog-container, .dialog-main) { background-color: var(--ly-bar) !important; border-color: var(--ly-line) !important; }
 /* friends: only the round picture, no box around it */
 html[ly-bg] body.dark-theme :is(.friends-carousel-tile, [class*="friends-carousel"], [data-ly-card="face"], [data-ly-card="face"] :is(button, a, div, span)) { background-color: transparent !important; box-shadow: none !important; }

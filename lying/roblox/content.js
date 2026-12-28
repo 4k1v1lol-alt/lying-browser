@@ -14,7 +14,7 @@
     const flag = (k, on) => root.toggleAttribute(k, !!on);
     flag("ly-bg", l.on && l.seeThrough); flag("ly-dark", l.dark); flag("ly-fx", l.on && l.effects);
     const s = root.style;
-    s.setProperty("--ly-veil", mix(l.bg, l.picture ? 0.42 : 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
+    s.setProperty("--ly-veil", mix(l.bg, 0)); s.setProperty("--ly-glass", mix(l.bg, l.picture ? 0.55 : 0.25));
     s.setProperty("--ly-bar", mix(l.bg, 0.8)); s.setProperty("--ly-line", mix(l.text, 0.13)); s.setProperty("--ly-accent", l.accent);
     const bright = [1, 3, 5].reduce((n, i, k) => n + parseInt(l.accent.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0) > 140;
     s.setProperty("--ly-on", bright ? "#0b0b0c" : "#fff"); s.setProperty("--ly-flip", bright ? 0 : 1);
