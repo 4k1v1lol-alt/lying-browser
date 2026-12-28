@@ -1,5 +1,5 @@
 {
-  "version": "5.2",
-  "sha256": "fff6c79600f397efbfe17dc2b6b31134f264eaa065c420021718b1ecb53db748",
-  "notes": "Your pinned extensions stay pinned."
+  "version": "5.3",
+  "sha256": "211425eb738b41889d0f4a1e21c9cafd98692708ff9a625cfa180bdb694c4317",
+  "notes": "Boxes on websites no longer show what you typed before."
 }
