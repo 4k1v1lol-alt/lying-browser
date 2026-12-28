@@ -39,13 +39,20 @@ export const Stream = {
     }
     this.sheet();
     this.ready = false;
-    for (const w of windows()) this.apply(w);
+    for (const w of windows()) { const a = w.document.activeElement; if (a && a === w.gBrowser?.selectedBrowser) w._lyFocus = a; this.apply(w); }
     this.tell();
     const turn = (this._turn = (this._turn ?? 0) + 1);
     lazy.setTimeout(() => this._turn === turn && this.pagesReady(), 4000); // never leave the browser unusable
   },
   // Websites stay hidden until the part that covers things inside them says it is running
-  pagesReady() { this.ready = true; for (const w of windows()) this.apply(w); },
+  pagesReady() {
+    this.ready = true;
+    for (const w of windows()) {
+      this.apply(w);
+      const b = w._lyFocus; w._lyFocus = null; // hiding the page took the keyboard away from it
+      if (b?.isConnected && b === w.gBrowser.selectedBrowser && [null, w.document.body, w.document.documentElement].includes(w.document.activeElement)) { w.document.documentElement.getBoundingClientRect(); b.focus(); }
+    }
+  },
   apply(win) {
     const root = win.document.documentElement, b = win.gBrowser;
     if (this.on) root.setAttribute("ly-hide", this.ready ? "" : "wait"); else root.removeAttribute("ly-hide");
@@ -61,29 +68,63 @@ export const Stream = {
   watch(win) {
     this.apply(win);
     win.addEventListener("keydown", e => { if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.shiftKey && e.isTrusted) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) this.toggle(); } }, true);
+    this.watchPopups(win);
     if (Services.appinfo.OS !== "WINNT") return;
     win.addEventListener("popupshown", () => this.invisible && this.capture(), true);
     if (this.invisible) lazy.setTimeout(() => this.capture(), 0);
   },
 
   // Windows 10 (2004) and newer can leave a window out of screenshots and screen shares. Menus are windows too.
-  capture() {
-    if (Services.appinfo.OS !== "WINNT") return 0;
-    const { ctypes } = lazy, want = this.invisible ? 0x11 : 0;
-    let user, kernel, done = 0, failed = 0;
+  // Calls each(set, get) for every visible window of ours; main = it is a browser window, not a popup.
+  eachWindow(each) {
+    const { ctypes } = lazy;
+    let user, kernel;
     try {
       user = ctypes.open("user32.dll"); kernel = ctypes.open("kernel32.dll");
       const W = ctypes.winapi_abi, ptr = ctypes.voidptr_t, u32 = ctypes.uint32_t;
-      const next = user.declare("FindWindowExW", W, ptr, ptr, ptr, ptr, ptr), owner = user.declare("GetWindowThreadProcessId", W, u32, ptr, u32.ptr);
-      const visible = user.declare("IsWindowVisible", W, ctypes.int, ptr), set = user.declare("SetWindowDisplayAffinity", W, ctypes.int, ptr, u32), me = kernel.declare("GetCurrentProcessId", W, u32)();
+      const next = user.declare("FindWindowExW", W, ptr, ptr, ptr, ptr, ptr), owner = user.declare("GetWindowThreadProcessId", W, u32, ptr, u32.ptr), visible = user.declare("IsWindowVisible", W, ctypes.int, ptr);
+      const set = user.declare("SetWindowDisplayAffinity", W, ctypes.int, ptr, u32), get = user.declare("GetWindowDisplayAffinity", W, ctypes.int, ptr, u32.ptr), me = kernel.declare("GetCurrentProcessId", W, u32)();
+      const number = h => ctypes.cast(h, ctypes.uintptr_t).value.toString();
+      const mains = new Set([...Services.wm.getEnumerator(null)].map(w => { try { return BigInt(w.docShell.treeOwner.QueryInterface(Ci.nsIInterfaceRequestor).getInterface(Ci.nsIBaseWindow).nativeHandle).toString(); } catch { return ""; } }));
       const none = ptr(0), pid = u32(0);
       for (let h = next(none, none, none, none), i = 0; !h.isNull() && i < 5000; h = next(none, h, none, none), i++) {
         owner(h, pid.address());
-        if (pid.value !== me || !visible(h)) continue;
-        if (set(h, want) || (want && set(h, 1))) done++; else failed++; // 1 = older Windows: shows up as a black box instead
+        if (pid.value === me && visible(h)) each(v => !!set(h, v), () => { const v = u32(0); return get(h, v.address()) ? v.value : -1; }, mains.has(number(h)));
       }
+    } finally { user?.close(); kernel?.close(); }
+  },
+  capture() {
+    if (Services.appinfo.OS !== "WINNT") return 0;
+    const want = this.invisible ? 0x11 : 0;
+    let done = 0, failed = 0;
+    try {
+      this.eachWindow(set => { if (set(want) || (want && set(1))) done++; else failed++; }); // 1 = older Windows: shows up as a black box instead
       this.broken = failed && !done ? "Your Windows didn't allow this." : "";
-    } catch (e) { console.error("Lying capture", e); this.broken = "This doesn't work on your Windows."; } finally { user?.close(); kernel?.close(); }
+    } catch (e) { console.error("Lying capture", e); this.broken = "This doesn't work on your Windows."; }
     return done;
+  },
+
+  // ---- always on: only you can see saved logins ----
+  // The popup stays blank (chrome.css) until Windows confirms that it is left out of captures. If it can't, it closes.
+  popups: "", // "" not tried yet, "yes", "no"
+  protectPopups() {
+    let found = 0, safe = 0;
+    try { this.eachWindow((set, get, main) => { if (main) return; found++; if ((set(0x11) || set(1)) && get() > 0) safe++; }); } catch (e) { console.error("Lying popups", e); }
+    this.popups = found && safe === found ? "yes" : "no";
+    return this.popups === "yes";
+  },
+  watchPopups(win) {
+    const doc = win.document, windows = Services.appinfo.OS === "WINNT" || this.pretend;
+    if (!windows) return;
+    doc.documentElement.setAttribute("ly-win", "");
+    const personal = p => p.id === "PopupAutoComplete" || (p.id === "notification-popup" && !!p.querySelector("#password-notification:not([hidden])"));
+    win.addEventListener("popupshowing", e => { if (personal(e.target)) e.target.removeAttribute("ly-safe"); }, true);
+    win.addEventListener("popupshown", e => {
+      const p = e.target;
+      if (!personal(p)) return;
+      if (this.protectPopups()) p.setAttribute("ly-safe", "");
+      else if (p.id === "PopupAutoComplete") p.hidePopup(); // the "save password?" question stays, with the login blanked out
+    }, true);
+    win.addEventListener("popuphidden", e => { if (personal(e.target)) e.target.removeAttribute("ly-safe"); }, true);
   },
 };
