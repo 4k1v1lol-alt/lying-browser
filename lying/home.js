@@ -88,7 +88,7 @@ function drawer() {
   const paste = el("textarea", { placeholder: "Paste a look here", ariaLabel: "Paste a look", hidden: true, oninput: e => { try { const o = JSON.parse(e.target.value); delete o.css; Lying.set(o); drawer(); } catch {} } });
   const speed = btn("Copy speed report", async () => { await Lying.measure(); navigator.clipboard.writeText(Lying.speedReport()); speed.textContent = "Copied"; });
   const memory = el("p", { className: "foot", textContent: "Checking memory..." });
-  Lying.measure().then(m => { const gb = n => (n >= 1000 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`); memory.textContent = `Memory: ${gb(m.total)}. Biggest: ${m.parts.slice(0, 4).map(p => `${p.name} ${gb(p.mb)}`).join(", ")}.${Lying.still ? " The moving background is paused to save memory until you reopen Lying." : ""}`; });
+  Lying.measure().then(m => { const gb = n => (n >= 1000 ? `${(n / 1024).toFixed(1)} GB` : `${n} MB`); memory.textContent = `Memory: ${gb(m.total)}. Biggest: ${m.parts.slice(0, 4).map(p => `${p.name} ${gb(p.mb)}`).join(", ")}.`; });
   const nosy = el("p", { className: "foot", textContent: "" });
   Lying.nosyAddons().then(n => { nosy.textContent = n.length ? `Add-ons that can read every site you visit: ${n.join(", ")}. Remove any you don't need.` : "None of your add-ons can read every site."; }).catch(() => nosy.remove());
   const copy = btn("Copy my look", () => { const { wallFile, css, ...o } = l; navigator.clipboard.writeText(JSON.stringify(o)); copy.textContent = "Copied"; });
@@ -100,7 +100,7 @@ function drawer() {
     el("h3", { textContent: "Picture" }),
     el("div", { className: "wrap" }, btn("Choose my own", chooseImage), btn("Blossom", () => { set("wall", "blossom"); }), btn("None", () => { set("wall", "none"); })),
     ...(l.wall === "none" ? [] : [range("dim", "Darken it", 90)]),
-    ...(l.wall === "blossom" || Lying.videoUrl() ? [check("Make it move", l.motion, v => { set("motion", v); drawer(); }), ...(l.motion ? [check("Keep moving on websites", l.everywhere, v => set("everywhere", v)), check("Save power", l.savePower, v => set("savePower", v), "Stops moving on battery or while you're in another app")] : [])] : []),
+    ...(l.wall === "blossom" || Lying.videoUrl() ? [check("Make it move", l.motion, v => { set("motion", v); drawer(); }), ...(l.motion ? [check("Keep moving on websites", l.everywhere, v => set("everywhere", v)), check("Save power", l.savePower, v => set("savePower", v), "Stops moving while a laptop runs on battery")] : [])] : []),
     el("h3", { textContent: "Shape" }),
     seg("Tabs", l.tabs, [["pill", "Pill"], ["block", "Block"], ["line", "Line"]], v => set("tabs", v)),
     seg("Tab position", side, [[false, "Top"], [true, "Side"]], v => { P.setBoolPref("sidebar.revamp", v); P.setBoolPref("sidebar.verticalTabs", v); }),

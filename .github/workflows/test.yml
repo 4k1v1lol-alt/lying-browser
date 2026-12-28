@@ -13,13 +13,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libxtst6
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libxtst6 openbox x11-utils xdotool imagemagick
       - run: test/setup.sh ${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/power-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/speed-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/intro-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/lock-test.js /tmp/lying-${{ matrix.firefox }}
+      - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/moving-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/typed-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/pins-test.js /tmp/lying-${{ matrix.firefox }}
       - run: xvfb-run -a -s "-screen 0 1280x800x24" node test/stream-test.js /tmp/lying-${{ matrix.firefox }}
