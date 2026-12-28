@@ -1,5 +1,5 @@
 // node test/import-test.js <plain firefox> <firefox with Lying> <addon.xpi...> : bring data from Firefox, and from an older Lying folder
-const { launch } = require('./fox.js'), fs = require('fs'), http = require('http'); const [plain, lying, ...xpis] = process.argv.slice(2), T = fs.mkdtempSync('/tmp/imp-'), sleep = ms => new Promise(r => setTimeout(r, ms)); let fails = 0;
+const { launch, tidy } = require('./fox.js'), fs = require('fs'), http = require('http'); const [plain, lying, ...xpis] = process.argv.slice(2), T = tidy(fs.mkdtempSync('/tmp/imp-')), sleep = ms => new Promise(r => setTimeout(r, ms)); let fails = 0;
 const ok = (n, v, i) => { console.log(v ? 'ok  ' : 'FAIL', n, v ? '' : JSON.stringify(i)); if (!v) fails++; };
 const SYS = 'const {PlacesUtils:PU}=ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");const {AddonManager:A}=ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");const go=async u=>{gBrowser.selectedBrowser.fixupAndLoadURIString(u,{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()});for(let i=0;i<50&&gBrowser.currentURI.spec!==u;i++)await sleep(150);await sleep(700)};';
 (async () => {

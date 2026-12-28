@@ -1,6 +1,6 @@
 // node test/update-test.js <unpacked firefox> : click Update in the real browser, let the launcher install it, look again
-const { launch } = require('./fox.js'), fs = require('fs'), http = require('http'), path = require('path'), crypto = require('crypto'), { execSync } = require('child_process');
-const root = path.join(__dirname, '..'), T = fs.mkdtempSync('/tmp/upd-'), D = T + '/Lying', data = D + '/data', sleep = ms => new Promise(r => setTimeout(r, ms));
+const { launch, tidy } = require('./fox.js'), fs = require('fs'), http = require('http'), path = require('path'), crypto = require('crypto'), { execSync } = require('child_process');
+const root = path.join(__dirname, '..'), T = tidy(fs.mkdtempSync('/tmp/upd-')), D = T + '/Lying', data = D + '/data', sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (n, v, i) => { console.log(v ? 'ok  ' : 'FAIL', n, v ? '' : JSON.stringify(i)); if (!v) fails++; };
 (async () => {
   fs.mkdirSync(data, { recursive: true }); execSync(`cp -r "${process.argv[2]}" ${D}/firefox && "${root}/build.sh" ${D}/firefox`);

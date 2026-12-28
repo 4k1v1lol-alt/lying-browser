@@ -14,13 +14,13 @@ html[ly-bg][ly-scrolled] body.dark-theme #header.rbx-header::before { content: "
 html[ly-bg] body.dark-theme #header.rbx-header { text-shadow: 0 0 6px #000a, 0 1px 2px #000a; }
 html[ly-bg] body.dark-theme #header [data-ly-blue] { text-shadow: none; }
 html[ly-bg] body.dark-theme :is(#chat-container, .chat-container) :is(.chat-windows-header, .chat-header, .chat-main, .chat-body, .dialog-container, .dialog-main) { background-color: var(--ly-bar) !important; border-color: var(--ly-line) !important; }
-/* friends: only the round picture, no box around it */
-html[ly-bg] body.dark-theme :is(.friends-carousel-tile, [class*="friends-carousel"], [data-ly-card="face"], [data-ly-card="face"] :is(button, a, div, span)) { background-color: transparent !important; box-shadow: none !important; }
+/* friends: only the round picture, no box around it. Only what wraps a picture: icons and number badges are drawn with their own background color */
+html[ly-bg] body.dark-theme :is(.friends-carousel-tile, [class*="friends-carousel"], [data-ly-card="face"], [data-ly-card="face"] :is(button, a, div, span):has(img, .thumbnail-2d-container, .add-friends-icon-container, [class*="icon" i])) { background-color: transparent !important; box-shadow: none !important; }
 html[ly-bg] body.dark-theme [data-ly-card="face"] :is(.thumbnail-2d-container, .avatar-card-image, .add-friends-icon-container) { background-color: rgb(255 255 255 / .09) !important; border-radius: 50% !important; }
 html[ly-bg] [data-ly-card="face"] .thumbnail-2d-container img { border-radius: 50%; }
 html[ly-bg] body.dark-theme :is(.rbx-tabs-horizontal .rbx-tab, .rbx-tab-heading, .rbx-tabs-horizontal > ul) { background-color: transparent !important; }
 html[ly-bg] :is(.alert, .sg-system-feedback .alert):not(.on) { visibility: hidden; } /* Roblox parks this behind its solid header */
-html[ly-bg] body.dark-theme :is(.rbx-left-col, .left-nav) :is(ul, li, a, div, nav) { background-color: transparent; }
+html[ly-bg] body.dark-theme :is(.rbx-left-col, .left-nav) :is(ul, li, a, div, nav):not(:empty) { background-color: transparent; }
 html[ly-bg] body.dark-theme :is(.rbx-left-col, .left-nav, [data-ly-side]) a:hover { background-color: var(--ly-line); }
 html[ly-bg] body.dark-theme .scroller { background-color: transparent !important; }
 html[ly-bg] body.dark-theme .scroller.prev { background-image: linear-gradient(90deg, var(--ly-glass), transparent) !important; }
@@ -55,11 +55,13 @@ html[ly-fx] [data-ly-tilt] { z-index: 5; will-change: transform; transform: pers
 /* soft light behind the card, following the mouse */
 html[ly-fx] [data-ly-tilt]::before { content: ""; position: absolute; inset: -42%; z-index: -1; pointer-events: none; border-radius: 50%; opacity: var(--ly-g, 0); background: radial-gradient(closest-side, color-mix(in srgb, var(--ly-accent) 62%, transparent), color-mix(in srgb, var(--ly-accent) 20%, transparent) 55%, transparent); translate: var(--ly-lx, 0) var(--ly-ly, 0); }
 /* and a shine on the picture itself */
-html[ly-fx] [data-ly-tilt]::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 10px; opacity: var(--ly-g, 0); background: radial-gradient(130px circle at var(--ly-mx, 50%) var(--ly-my, 50%), rgb(255 255 255 / .1), transparent 75%); mix-blend-mode: soft-light; outline: 1.2px solid rgb(255 255 255 / .4); outline-offset: 5px; }
+html[ly-fx] [data-ly-tilt]::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 10px; opacity: var(--ly-g, 0); background: radial-gradient(130px circle at var(--ly-mx, 50%) var(--ly-my, 50%), rgb(255 255 255 / .1), transparent 75%); mix-blend-mode: soft-light; }
 html[ly-fx] [data-ly-card=""] :is(.game-card-thumb-container, .game-card-thumb, .thumbnail-2d-container, img) { border-radius: 14px; }
 /* Roblox darkens pictures under the mouse; here they light up instead */
 html[ly-fx] [data-ly-card] :is(.game-card-thumb-container, .thumbnail-2d-container, .game-card-link, .item-card-thumb-container, .featured-game-icon-container):is(:hover, :hover *)::before, html[ly-fx] [data-ly-card] :is(.game-card-thumb-container, .thumbnail-2d-container, .game-card-link, .item-card-thumb-container, .featured-game-icon-container)::after { background: none !important; box-shadow: none !important; }
-html[ly-fx] [data-ly-card="face"][data-ly-tilt]::after { border-radius: 14px; }
+/* no light around friends: their row cuts it off, which looks like a square */
+html[ly-fx] [data-ly-card="face"][data-ly-tilt]::before, html[ly-fx] [data-ly-card="face"][data-ly-tilt]::after { display: none; }
+html[ly-fx] [data-ly-card="face"]:is(:hover, :focus-within), html[ly-fx] [data-ly-card="face"] :is(a, button):is(:hover, :focus):not(:focus-visible) { outline: 0 !important; border-color: transparent !important; box-shadow: none !important; }
 
 html[ly-fx] :is(.rbx-left-col a, .left-nav a, #header a, #header button) { transition: background-color .3s, color .3s, translate .5s cubic-bezier(.22, 1, .36, 1), text-shadow .4s; }
 html[ly-fx] :is(.rbx-left-col, .left-nav, [data-ly-side]) a:hover { translate: 5px 0; text-shadow: 0 0 18px var(--ly-accent); }

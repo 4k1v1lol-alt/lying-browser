@@ -1,8 +1,12 @@
 // Tiny remote control for Firefox (Marionette protocol). launch(dir, opts) -> { js, async, shot, quit, pid }
 const net = require('net'), { spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 let nextPort = 2900 + Math.floor(Math.random() * 3000);
+// Deleted when the test ends: leftovers filled the whole disk once. KEEP=1 keeps them.
+const litter = [];
+exports.tidy = dir => { litter.push(dir); return dir; };
+process.on('exit', () => { if (!process.env.KEEP) for (const d of litter) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch {} });
 exports.launch = async (dir, { profile, winProfile, prefs = {}, env = {}, online = false } = {}) => {
-  profile ||= fs.mkdtempSync(path.join(os.tmpdir(), 'fox-')); const port = nextPort++;
+  if (!profile) { profile = fs.mkdtempSync(path.join(os.tmpdir(), 'fox-')); exports.tidy(profile); } const port = nextPort++;
   const all = { 'marionette.port': port, ...prefs };
   fs.writeFileSync(path.join(profile, 'user.js'), Object.entries(all).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
   const e = { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', ...(dir.startsWith('wine:') ? {} : { HOME: profile }), TZ: 'America/New_York', ...env };
