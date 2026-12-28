@@ -466,7 +466,7 @@ export const Lying = {
   speedReport() {
     const f = this.times.map((t, i) => `${i + 1}. waiting ${t.waiting ?? "?"}, lookup ${t.lookup ?? "?"}, connect ${t.connect ?? "?"}, answer ${t.answer ?? "?"}, finished ${t.finished} ms`);
     return [`Lying ${this.version}, Firefox ${this.engine.mine}, ${Services.appinfo.OS}, lookups: ${this.dns.name || "this PC"} ${this.dns.ms} ms`, ...(f.length ? f : ["No pages opened yet."]), `Memory now ${this.memory.total} MB, limit ${Math.round(this.limit())}: ${this.memory.parts.slice(0, 7).map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`,
-      ...(this.memory.peak ? [`Most so far ${this.memory.peak.total} MB: ${this.memory.peak.parts.map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`] : []), ...this.memoryLog().map(m => `${new Date(m.at).toLocaleString()}: ${m.total} MB, ${m.did.map(d => d.replace(/^pointed out .*/, "pointed out a big site")).join(", ")}`), `Add-ons: ${this.addons || "?"}`, Pins.report(), ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
+      ...(this.memory.peak ? [`Most so far ${this.memory.peak.total} MB: ${this.memory.peak.parts.map(p => `${/^web/i.test(p.kind) ? "a site" : p.name} ${p.mb}`).join(", ")}`] : []), ...this.memoryLog().map(m => `${new Date(m.at).toLocaleString()}: ${m.total} MB, ${m.did.map(d => d.replace(/^pointed out .*/, "pointed out a big site")).join(", ")}`), `Add-ons: ${this.addons || "?"}`, Pins.report(), `Private popups: ${Stream.detail || "not opened yet"}`, ...this.freezes().map(z => `Froze for ${(z.ms / 1000).toFixed(1)} s on ${new Date(z.at).toLocaleString()}, ${z.tabs} tabs, background ${z.video ? "moving" : "still"}`)].join("\n");
   },
   // Harder to recognize: sites get the same made-up details from everyone who uses this Firefox feature
   blendIn(on) {
@@ -646,7 +646,7 @@ export const Lying = {
         lazy.AboutNewTab.newTabURL = HOME;
         try { this.takeOverDefaultButton(); } catch (e) { console.error("Lying default", e); }
         try {
-          lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerGlobal) });
+          lazy.CustomizableUI.createWidget({ id: "lying-customize", label: "Customize Lying", tooltiptext: "Customize Lying", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: e => this.openCustomize(e.target.ownerDocument.defaultView) });
           lazy.CustomizableUI.createWidget({ id: "lying-stream", label: "Streamer Mode", tooltiptext: "Streamer Mode: hide personal info (F8)", defaultArea: lazy.CustomizableUI.AREA_NAVBAR, onCommand: () => Stream.toggle(), onCreated: n => { n.toggleAttribute("checked", Stream.on); } });
         } catch (e) { console.error("Lying button", e); }
         try { Pins.watch(); } catch (e) { console.error("Lying pins", e); }

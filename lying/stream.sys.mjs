@@ -75,7 +75,7 @@ export const Stream = {
   },
 
   // Windows 10 (2004) and newer can leave a window out of screenshots and screen shares. Menus are windows too.
-  // Calls each(set, get) for every visible window of ours; main = it is a browser window, not a popup.
+  // Calls each(set, get, main, box) for every visible window of ours; main = it is a browser window, not a popup.
   eachWindow(each) {
     const { ctypes } = lazy;
     let user, kernel;
@@ -83,13 +83,15 @@ export const Stream = {
       user = ctypes.open("user32.dll"); kernel = ctypes.open("kernel32.dll");
       const W = ctypes.winapi_abi, ptr = ctypes.voidptr_t, u32 = ctypes.uint32_t;
       const next = user.declare("FindWindowExW", W, ptr, ptr, ptr, ptr, ptr), owner = user.declare("GetWindowThreadProcessId", W, u32, ptr, u32.ptr), visible = user.declare("IsWindowVisible", W, ctypes.int, ptr);
-      const set = user.declare("SetWindowDisplayAffinity", W, ctypes.int, ptr, u32), get = user.declare("GetWindowDisplayAffinity", W, ctypes.int, ptr, u32.ptr), me = kernel.declare("GetCurrentProcessId", W, u32)();
+      const set = user.declare("SetWindowDisplayAffinity", W, ctypes.int, ptr, u32), get = user.declare("GetWindowDisplayAffinity", W, ctypes.int, ptr, u32.ptr), Rect = new ctypes.StructType("RECT", [{ left: ctypes.int32_t }, { top: ctypes.int32_t }, { right: ctypes.int32_t }, { bottom: ctypes.int32_t }]), rect = user.declare("GetWindowRect", W, ctypes.int, ptr, Rect.ptr), style = user.declare("GetWindowLongW", W, ctypes.int32_t, ptr, ctypes.int), me = kernel.declare("GetCurrentProcessId", W, u32)();
       const number = h => ctypes.cast(h, ctypes.uintptr_t).value.toString();
       const mains = new Set([...Services.wm.getEnumerator(null)].map(w => { try { return BigInt(w.docShell.treeOwner.QueryInterface(Ci.nsIInterfaceRequestor).getInterface(Ci.nsIBaseWindow).nativeHandle).toString(); } catch { return ""; } }));
       const none = ptr(0), pid = u32(0);
       for (let h = next(none, none, none, none), i = 0; !h.isNull() && i < 5000; h = next(none, h, none, none), i++) {
         owner(h, pid.address());
-        if (pid.value === me && visible(h)) each(v => !!set(h, v), () => { const v = u32(0); return get(h, v.address()) ? v.value : -1; }, mains.has(number(h)));
+        if (pid.value !== me || !visible(h)) continue;
+        const r = Rect(); rect(h, r.address());
+        each(v => { const ok = !!set(h, v); if (!ok) this.error = ctypes.winLastError; return ok; }, () => { const v = u32(0); return get(h, v.address()) ? v.value : -1; }, mains.has(number(h)), { width: r.right - r.left, height: r.bottom - r.top, layered: !!(style(h, -20) & 0x80000) });
       }
     } finally { user?.close(); kernel?.close(); }
   },
@@ -104,27 +106,54 @@ export const Stream = {
     return done;
   },
 
-  // ---- always on: only you can see saved logins ----
-  // The popup stays blank (chrome.css) until Windows confirms that it is left out of captures. If it can't, it closes.
-  popups: "", // "" not tried yet, "yes", "no"
-  protectPopups() {
-    let found = 0, safe = 0;
-    try { this.eachWindow((set, get, main) => { if (main) return; found++; if ((set(0x11) || set(1)) && get() > 0) safe++; }); } catch (e) { console.error("Lying popups", e); }
-    this.popups = found && safe === found ? "yes" : "no";
+  // ---- always on: only you can see saved logins and what you typed before ----
+  // The popup stays blank (chrome.css) until Windows confirms that it is left out of captures.
+  // If Windows can't do that, it shows shortened to "3•••••3": enough for the owner to pick from, nothing for anyone watching.
+  popups: "", detail: "", // "" not tried yet, "yes", "no"
+  protectPopups(popup) {
+    const all = [];
+    this.error = 0;
+    try { this.eachWindow((set, get, main, box) => { if (!main) all.push({ box, safe: (set(0x11) || set(1)) && get() > 0 }); }); } catch (e) { console.error("Lying popups", e); this.error = String(e).slice(0, 80); }
+    // Other small windows (tooltips, the keyboard's) don't matter, so look for the one with the popup's size
+    const s = popup?.getOuterScreenRect?.(), k = popup?.ownerDocument.defaultView.devicePixelRatio ?? 1, near = (a, b) => Math.abs(a - b * k) <= 6 || Math.abs(a - b) <= 6;
+    const mine = s ? all.filter(w => w.box && near(w.box.width, s.width) && near(w.box.height, s.height)) : [], judge = mine.length ? mine : all;
+    this.popups = judge.length && judge.every(w => w.safe) ? "yes" : "no";
+    this.detail = `${this.popups}, ${all.length} windows, ${mine.length} matching, layered ${judge.map(w => +!!w.box?.layered).join("") || "-"}, error ${this.error}, Windows build ${Services.sysinfo.getProperty("build", "?")}`;
     return this.popups === "yes";
+  },
+  short: s => (s.length > 3 ? `${s[0]}•••••${s.at(-1)}` : `${s[0] ?? ""}•••`),
+  mask(popup) {
+    const seen = new WeakSet(), look = new popup.ownerDocument.defaultView.MutationObserver(() => all());
+    const all = () => {
+      for (const row of popup.querySelectorAll("richlistitem > *")) {
+        const root = row.shadowRoot; // the list items draw their text in here
+        if (!root) continue;
+        if (!seen.has(root)) { seen.add(root); look.observe(root, { childList: true, subtree: true, characterData: true }); }
+        for (const l of root.querySelectorAll(".label, .description")) { const m = this.short(l.textContent.trim()); if (l.getAttribute("ly-mask") !== m) l.setAttribute("ly-mask", m); }
+      }
+    };
+    look.observe(popup, { childList: true, subtree: true });
+    all();
+    popup._lyUnmask = () => { look.disconnect(); popup._lyUnmask = null; for (const row of popup.querySelectorAll("richlistitem > *")) for (const l of row.shadowRoot?.querySelectorAll("[ly-mask]") ?? []) l.removeAttribute("ly-mask"); };
+    popup.setAttribute("ly-masked", "");
   },
   watchPopups(win) {
     const doc = win.document, windows = Services.appinfo.OS === "WINNT" || this.pretend;
     if (!windows) return;
     doc.documentElement.setAttribute("ly-win", "");
     const personal = p => p.id === "PopupAutoComplete" || (p.id === "notification-popup" && !!p.querySelector("#password-notification:not([hidden])"));
-    win.addEventListener("popupshowing", e => { if (personal(e.target)) e.target.removeAttribute("ly-safe"); }, true);
-    win.addEventListener("popupshown", e => {
+    const forget = p => { p.removeAttribute("ly-safe"); p.removeAttribute("ly-masked"); p._lyUnmask?.(); };
+    win.addEventListener("popupshowing", e => personal(e.target) && forget(e.target), true);
+    win.addEventListener("popupshown", async e => {
       const p = e.target;
       if (!personal(p)) return;
-      if (this.protectPopups()) p.setAttribute("ly-safe", "");
-      else if (p.id === "PopupAutoComplete") p.hidePopup(); // the "save password?" question stays, with the login blanked out
+      for (const wait of [0, 40, 120]) { // the window can need a moment before Windows accepts it
+        if (wait) await new Promise(r => lazy.setTimeout(r, wait));
+        if (p.state === "closed" || p.state === "hiding") return; // still "showing" the first time
+        try { if (this.protectPopups(p)) return p.setAttribute("ly-safe", ""); } catch (x) { console.error("Lying popups", x); this.popups = "no"; this.detail = String(x).slice(0, 120); }
+      }
+      if (p.id === "PopupAutoComplete") this.mask(p); // the "save password?" question keeps the login blanked out
     }, true);
-    win.addEventListener("popuphidden", e => { if (personal(e.target)) e.target.removeAttribute("ly-safe"); }, true);
+    win.addEventListener("popuphidden", e => personal(e.target) && forget(e.target), true);
   },
 };

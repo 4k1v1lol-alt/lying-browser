@@ -35,7 +35,11 @@
   #lying-corners i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
 
   /* saved logins: blank until Windows confirms nobody else can see them (watchPopups in stream.sys.mjs) */
-  :root[ly-win] #PopupAutoComplete:not([ly-safe]) > *, :root[ly-win] #notification-popup:not([ly-safe]) :is(#password-notification-username, #password-notification-password, #password-notification-username-dropmarker) { opacity: 0 !important; }
+  :root[ly-win] #PopupAutoComplete:not([ly-safe], [ly-masked]) > *, :root[ly-win] #notification-popup:not([ly-safe]) :is(#password-notification-username, #password-notification-password, #password-notification-username-dropmarker) { opacity: 0 !important; }
+
+  [ly-mask] { font-size: 0 !important; }
+  [ly-mask]::before { content: attr(ly-mask); font-size: 15px; }
+  .description[ly-mask]::before { font-size: 13px; }
 
   /* ---- Streamer Mode ---- */
   #lying-stream { list-style-image: url("chrome://lying/content/eye.svg") !important; -moz-context-properties: fill, stroke; fill: currentColor; }
@@ -44,7 +48,7 @@
   :root[ly-hide] .tab-label-container { visibility: hidden !important; }
   :root[ly-hide] .tab-icon-image { visibility: hidden !important; }
   :root[ly-hide] .tab-content::after { content: "Tab"; position: absolute; inset-inline-start: 14px; opacity: .7; }
-  :root[ly-hide] :is(#PersonalToolbar, #statuspanel, .urlbarView, #PopupAutoComplete:not([ly-safe]), #tab-preview-panel, #tabbrowser-tab-tooltip, #aHTMLTooltip, #editBookmarkPanel, #downloadsPanel, #fxa-toolbar-menu-button, #appMenu-fxa-status2, #appMenu-fxa-label2, #sidebar-box, .tab-group-label) { visibility: hidden !important; }
+  :root[ly-hide] :is(#PersonalToolbar, #statuspanel, .urlbarView, #PopupAutoComplete:not([ly-safe], [ly-masked]), #tab-preview-panel, #tabbrowser-tab-tooltip, #aHTMLTooltip, #editBookmarkPanel, #downloadsPanel, #fxa-toolbar-menu-button, #appMenu-fxa-status2, #appMenu-fxa-label2, #sidebar-box, .tab-group-label) { visibility: hidden !important; }
   :root[ly-hide] :is(.bookmark-item, #appMenu-recentlyClosedTabs *, .historyMenuItem, #allTabsMenu-allTabsView toolbaritem, #notification-popup) { filter: blur(9px) !important; }
   /* the address shows only while you type it */
   :root[ly-hide] #urlbar:not([usertyping]) :is(.urlbar-input, #urlbar-input), :root[ly-hide] #urlbar:not([usertyping]) :is(.urlbar-input, #urlbar-input)::selection { color: transparent !important; background-color: transparent !important; caret-color: var(--ly-text); }

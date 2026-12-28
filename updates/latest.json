@@ -1,5 +1,5 @@
 {
-  "version": "5.4",
-  "sha256": "91abed51f39067bb0d851f0fafe7af84b5952ef7417f9ee6a7dd5dad6083e457",
-  "notes": "Only you can see saved login popups, never your screen share."
+  "version": "5.5",
+  "sha256": "da5286a1026ef2e38e92cd07e37b634b80f829e152b978e235992d4df074b792",
+  "notes": "Your saved logins and typed suggestions are back, and stay hidden from screen shares."
 }
