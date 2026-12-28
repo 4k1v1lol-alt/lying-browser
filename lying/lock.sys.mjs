@@ -51,9 +51,14 @@ export const Lock = {
     const [last, boot] = P.getStringPref("lying.lock.last", "0,0").split(",").map(Number), now = Date.now() / 1000;
     return this.on && !(this.signIn() && now >= last && now - last < this.minutes * 60 && Math.abs(boot - this.boot()) < 120);
   },
-  watching() { // a video or music playing in the window in front counts as using it
-    const w = Services.focus.activeWindow;
-    return !!w?.gBrowser && (w.gBrowser.selectedTab.soundPlaying || w.document.documentElement.hasAttribute("inDOMFullscreen"));
+  // Anything full screen (a movie, F11) never locks, and neither does a video with sound in a window you can see.
+  // It doesn't matter whether Lying is the active window: people chat or use another screen while they watch.
+  watching() {
+    return browsers().some(w => {
+      if (w.windowState === w.STATE_MINIMIZED) return false;
+      if (w.fullScreen || w.document.documentElement.hasAttribute("inDOMFullscreen")) return true;
+      return !w.isFullyOccluded && !!w.gBrowser?.selectedTab.soundPlaying;
+    });
   },
   tick() {
     if (!this.on || this.locked) return;

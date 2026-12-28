@@ -1,5 +1,5 @@
 {
-  "version": "5.0",
-  "sha256": "dc79c66ae9b73852413454d33409847058ab42d30b515509506c6b12d14c90d1",
-  "notes": "Streamer Mode, stronger privacy, and a new look everywhere."
+  "version": "5.1",
+  "sha256": "d37b19182716e3b3a9c60e155adcf287a0a37e8465a757ff372729a452cc9f0c",
+  "notes": "The password screen no longer interrupts movies."
 }

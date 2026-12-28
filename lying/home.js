@@ -124,7 +124,7 @@ function drawer() {
     ...(P.getBoolPref("lying.roblox", true) ? [check("Animations and effects", P.getBoolPref("lying.robloxEffects", true), v => P.setBoolPref("lying.robloxEffects", v))] : []),
     el("h3", { textContent: "Password" }),
     ...(Lock.on ? [
-      pick("Ask again after", Lock.minutes, [[1, "1 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"], [60, "1 hour"]], v => P.setIntPref("lying.lock.minutes", +v), "Without using Lying. Watching a video counts as using it."),
+      pick("Ask again after", Lock.minutes, [[1, "1 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"], [60, "1 hour"]], v => P.setIntPref("lying.lock.minutes", +v), "Without using Lying. Never while something is full screen or a video is playing."),
       el("div", { className: "wrap" }, btn("Lock now", () => Lock.lock()), btn("Change password", () => askPassword("change")), btn("Turn off", () => askPassword("off"))),
     ] : [el("p", { className: "foot", textContent: "Lying opens for anyone on this PC right now." }), btn("Set a password", () => askPassword("new"))]),
     el("h3", { textContent: "Streamer Mode" }),
